@@ -87,6 +87,7 @@ migrations/
 tests/
 docs/
 models/
+scripts/
 ~~~
 
 The application remains a modular monolith. Separate services, queues, object storage, and model-serving infrastructure should only be introduced when measured load or governance requirements justify their operational cost.
@@ -127,7 +128,8 @@ make verify
 Build and install the native extension:
 
 ~~~bash
-maturin develop --manifest-path rust/Cargo.toml --release
+cargo build --manifest-path rust/Cargo.toml --release
+python scripts/install_native.py
 ~~~
 
 Start the API:

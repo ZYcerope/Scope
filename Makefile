@@ -22,7 +22,9 @@ rust-check:
 	cargo fmt --manifest-path rust/Cargo.toml -- --check
 	cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 	cargo test --manifest-path rust/Cargo.toml --release
-	maturin develop --manifest-path rust/Cargo.toml --release
+	cargo build --manifest-path rust/Cargo.toml --release
+	python scripts/install_native.py
+	python -m pytest tests/test_compute.py
 
 verify: lint typecheck test rust-check
 

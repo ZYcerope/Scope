@@ -4,7 +4,7 @@
 
 - Python 3.15
 - PostgreSQL for production-like development
-- Rust 1.101.0 and maturin for the native extension
+- Rust 1.101.0 and a C build toolchain for the native extension
 - Docker for the production-like container workflow
 
 ## Install
@@ -58,15 +58,15 @@ make verify
 
 ## Native extension
 
-The extension is optional during local development and has a typed Python fallback. Install it for native execution:
+Build the extension library and install it into the active Python environment:
 
 ~~~bash
-python -m pip install maturin
-maturin develop --manifest-path rust/Cargo.toml --release
+cargo build --manifest-path rust/Cargo.toml --release
+python scripts/install_native.py
 pytest tests/test_compute.py
 ~~~
 
-The production Docker image builds the extension automatically.
+The Python fallback remains available when the native extension is not installed. The production Docker build compiles and installs the native module automatically.
 
 ## Machine-learning boundary
 

@@ -66,8 +66,8 @@ jobs:
         run: cargo test --manifest-path rust/Cargo.toml --release
       - name: Build native extension
         run: |
-          source .venv/bin/activate
-          maturin develop --manifest-path rust/Cargo.toml --release
+          cargo build --manifest-path rust/Cargo.toml --release
+          .venv/bin/python scripts/install_native.py
       - name: Test Python and Rust integration
         run: .venv/bin/pytest tests/test_compute.py
 
