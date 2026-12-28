@@ -10,15 +10,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.101.0
 
-WORKDIR /build
+RUN python -m pip install --no-cache-dir --upgrade pip hatchling maturin
+
+WORKDIR /build/native
+
+COPY rust/Cargo.toml ./Cargo.toml
+COPY rust/src ./src
+
+RUN maturin build --manifest-path Cargo.toml --release --interpreter python3 --out /wheels
+
+WORKDIR /build/python
 
 COPY pyproject.toml README.md ./
 COPY src ./src
-COPY rust ./rust
 
-RUN python -m pip install --no-cache-dir --upgrade pip hatchling maturin \
-    && maturin build --manifest-path rust/Cargo.toml --release --interpreter python3 --out /wheels \
-    && python -m pip wheel . --no-deps --no-build-isolation --wheel-dir /wheels
+RUN python -m pip wheel . --no-deps --no-build-isolation --wheel-dir /wheels
 
 FROM python:3.15-slim AS runtime
 
