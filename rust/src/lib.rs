@@ -53,16 +53,16 @@ impl Moments {
 }
 
 fn pixel_luminance(pixel: &[u8]) -> f64 {
-    0.2126 * f64::from(pixel[0])
-        + 0.7152 * f64::from(pixel[1])
-        + 0.0722 * f64::from(pixel[2])
+    0.2126 * f64::from(pixel[0]) + 0.7152 * f64::from(pixel[1]) + 0.0722 * f64::from(pixel[2])
 }
 
 fn calculate_serial(pixels: &[u8]) -> Moments {
-    pixels.chunks_exact(3).fold(Moments::default(), |mut state, pixel| {
-        state.push(pixel_luminance(pixel));
-        state
-    })
+    pixels
+        .chunks_exact(3)
+        .fold(Moments::default(), |mut state, pixel| {
+            state.push(pixel_luminance(pixel));
+            state
+        })
 }
 
 fn calculate_parallel(pixels: &[u8]) -> Moments {
@@ -85,10 +85,7 @@ fn calculate_luminance_statistics(pixels: &[u8]) -> (f64, f64) {
 }
 
 #[pyfunction]
-fn luminance_statistics(
-    py: Python<'_>,
-    pixels: &Bound<'_, PyBytes>,
-) -> PyResult<(f64, f64)> {
+fn luminance_statistics(py: Python<'_>, pixels: &Bound<'_, PyBytes>) -> PyResult<(f64, f64)> {
     let input = pixels.as_bytes();
     if input.is_empty() || input.len() % 3 != 0 {
         return Err(PyValueError::new_err(
@@ -112,16 +109,14 @@ mod tests {
 
     #[test]
     fn uniform_white_pixels_have_zero_variance() {
-        let (mean, variance) =
-            calculate_luminance_statistics(&[255, 255, 255, 255, 255, 255]);
+        let (mean, variance) = calculate_luminance_statistics(&[255, 255, 255, 255, 255, 255]);
         assert!((mean - 255.0).abs() < 0.0001);
         assert!(variance.abs() < 0.0001);
     }
 
     #[test]
     fn black_and_white_pixels_have_expected_mean_and_variance() {
-        let (mean, variance) =
-            calculate_luminance_statistics(&[0, 0, 0, 255, 255, 255]);
+        let (mean, variance) = calculate_luminance_statistics(&[0, 0, 0, 255, 255, 255]);
         assert!((mean - 127.5).abs() < 0.0001);
         assert!((variance - 16256.25).abs() < 0.01);
     }
