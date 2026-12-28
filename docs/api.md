@@ -1,6 +1,6 @@
 # API guide
 
-The API prefix is `/v1`. Scope 0.1.6-zeta exposes backend endpoints only and serves no user interface.
+The API prefix is `/v1`. Scope 0.1.7-eta exposes backend endpoints only and serves no user interface.
 
 ## Authentication
 
@@ -24,18 +24,19 @@ Responses include `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Op
 GET /v1/health/live
 ~~~
 
-Returns process liveness, the active compute engines, and the Blood kernel count, for example:
+Returns process liveness, the active native compute engine, and YOLO26 detection status, for example:
 
 ~~~json
 {
   "status": "ok",
   "native_compute": "rust",
-  "exposure_kernel": "blood",
-  "blood_kernels": "11"
+  "detection_engine": "yolo26",
+  "detection_model": "yolo26n.pt",
+  "detection_status": "ready"
 }
 ~~~
 
-Possible engine values are `rust` or `python_fallback`, and `blood` or `python_fallback`.
+Possible native engine values are `rust` or `python_fallback`. Detection status values are `ready`, `disabled`, or `unavailable`.
 
 ~~~http
 GET /v1/health/ready
@@ -49,7 +50,7 @@ Runs a database readiness query. It does not prove that future model-serving inf
 GET /v1/capabilities
 ~~~
 
-Reports technical features, active compute engines, `native_capabilities`, `blood_kernel_count`, `extended_cv_metrics`, `perceptual_hash_kernel`, rate-limiting state, analysis version, model-registry state, and explicitly disabled diagnosis and treatment capabilities.
+Reports technical features, active native compute engine, `native_capabilities`, `detection_enabled`, `detection_engine`, `detection_model`, `detection_status`, `detection_reason`, `extended_cv_metrics`, `perceptual_hash_kernel`, rate-limiting state, analysis version, clinical model-registry state, and explicitly disabled diagnosis and treatment capabilities.
 
 ## Create an observation
 
@@ -62,7 +63,7 @@ curl -X POST "http://localhost:8000/v1/observations" \
   -F "file=@sample-image.jpg"
 ~~~
 
-The response includes an observation ID, timestamp, anatomical site code, decoded image dimensions, technical capture metrics, quality signals, quality score, perceptual hash, and analysis version.
+The response includes an observation ID, timestamp, anatomical site code, decoded image dimensions, technical capture metrics, quality signals, quality score, perceptual hash, analysis version, and YOLO26 detections.
 
 Metric fields:
 
@@ -75,11 +76,24 @@ Metric fields:
 | `edge_density` | Fraction of interior pixels with gradient magnitude at least 32 |
 | `colorfulness` | Hasler-Süsstrunk colourfulness statistic |
 | `luminance_entropy` | Shannon entropy of the 256-bin luminance histogram, in bits |
-| `shadow_clip_ratio` | Fraction of pixels with luminance below 8 |
-| `highlight_clip_ratio` | Fraction of pixels with luminance above 247 |
+| `shadow_clip_ratio` | Fraction of pixels with rounded luminance below 8 |
+| `highlight_clip_ratio` | Fraction of pixels with rounded luminance above 247 |
 | `quality_score` | Technical capture-quality score, 0–100 |
 | `perceptual_hash` | 16 hexadecimal characters from a 64-bit dHash |
-| `analysis_version` | Current pipeline identifier, `cv-2` |
+| `analysis_version` | Current pipeline identifier, `cv-3` |
+
+Detection fields:
+
+| Field | Meaning |
+|---|---|
+| `detections[].class_id` | Integer class identifier reported by the model |
+| `detections[].class_name` | Class label from the model metadata |
+| `detections[].confidence` | Detection confidence, 0–1 |
+| `detections[].bbox` | Normalized `[x_min, y_min, x_max, y_max]` between 0 and 1 relative to the decoded image |
+
+Detections are technical model outputs only. The default `yolo26n.pt` model is trained on COCO and does not detect nail conditions.
+
+If `SCOPE_YOLO_ENABLED=true` and the model cannot load or process the image, the endpoint returns `503` with a safe error message. Use `/v1/health/live` or `/v1/capabilities` to inspect `detection_status` and `detection_reason`.
 
 Quality signal values: `low_resolution`, `underexposed`, `overexposed`, `low_contrast`, `blurry`, `flat_texture`, `shadow_clipping`, `highlight_clipping`, and `uneven_illumination`. The gate is `basic_checks_passed` when no signal is present and `recapture_recommended` otherwise.
 

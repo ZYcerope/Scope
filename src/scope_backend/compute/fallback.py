@@ -20,6 +20,62 @@ def _luminance_map(rgb: bytes, width: int, height: int) -> list[float]:
     return plane
 
 
+def python_histogram_summary(
+    rgb: bytes,
+) -> tuple[float, float, float, float, float, float]:
+    counts = [0] * 256
+    pixel_count = len(rgb) // 3
+    if pixel_count == 0:
+        return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    for offset in range(0, len(rgb), 3):
+        luminance = (
+            0.2126 * rgb[offset] + 0.7152 * rgb[offset + 1] + 0.0722 * rgb[offset + 2]
+        )
+        bin_index = min(max(int(luminance + 0.5), 0), 255)
+        counts[bin_index] += 1
+    total = float(pixel_count)
+    shadows = 0
+    highlights = 0
+    entropy = 0.0
+    for index, count in enumerate(counts):
+        if index < 8:
+            shadows += count
+        if index > 247:
+            highlights += count
+        if count:
+            probability = count / total
+            entropy -= probability * math.log2(probability)
+    target05 = (pixel_count * 5 + 99) // 100
+    target50 = (pixel_count * 50 + 99) // 100
+    target95 = (pixel_count * 95 + 99) // 100
+    p05 = 0
+    p50 = 0
+    p95 = 255
+    found05 = False
+    found50 = False
+    found95 = False
+    cumulative = 0
+    for index, count in enumerate(counts):
+        cumulative += count
+        if not found05 and cumulative >= target05:
+            p05 = index
+            found05 = True
+        if not found50 and cumulative >= target50:
+            p50 = index
+            found50 = True
+        if not found95 and cumulative >= target95:
+            p95 = index
+            found95 = True
+    return (
+        shadows / total,
+        highlights / total,
+        entropy,
+        p50 / 255.0,
+        p05 / 255.0,
+        p95 / 255.0,
+    )
+
+
 def _coarse_entropy(rgb: bytes) -> float:
     bins = [0] * _COARSE_BINS
     count = 0

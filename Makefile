@@ -1,4 +1,4 @@
-.PHONY: install test lint typecheck migrate run rust-check blood-check blood-build verify image
+.PHONY: install test lint typecheck migrate run rust-check verify image
 
 install:
 	python -m pip install -e ".[dev]"
@@ -24,15 +24,9 @@ rust-check:
 	cargo test --manifest-path rust/Cargo.toml --release
 	cargo build --manifest-path rust/Cargo.toml --release
 	python scripts/install_native.py
-	python -m pytest tests/test_compute.py
+	python -m pytest tests/test_compute.py tests/test_extended_compute.py
 
-blood-check:
-	cd blood && blood check && blood test --engine vm
-
-blood-build:
-	sh scripts/build_blood.sh
-
-verify: lint typecheck test rust-check blood-check
+verify: lint typecheck test rust-check
 
 image:
 	docker build --tag scope:local .

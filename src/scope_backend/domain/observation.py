@@ -1,6 +1,6 @@
 from enum import StrEnum
 
-ANALYSIS_VERSION = "cv-2"
+ANALYSIS_VERSION = "cv-3"
 
 
 class NailSite(StrEnum):

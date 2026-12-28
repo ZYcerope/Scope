@@ -2,9 +2,13 @@
 
 ## Current release
 
-Scope 0.1.6-zeta does not ship a nail-image dataset, does not retain original uploaded images, and does not train a model on user submissions.
+Scope 0.1.7-eta does not ship a nail-image dataset, does not retain original uploaded images, and does not train a model on user submissions.
 
-The API stores a keyed image fingerprint, a subject-scoped 64-bit perceptual hash, and technical metadata. The fingerprint key must remain separate from the database. Perceptual hashes are approximate image descriptors; treat them as technical metadata, keep them scoped to the owning subject, and do not present them as clinical features or reversible identifiers.
+The API stores a keyed image fingerprint, a subject-scoped 64-bit perceptual hash, technical metadata, and the YOLO26 detection list (class identifier, class name, confidence, normalized bounding box). The fingerprint key must remain separate from the database. Perceptual hashes and detections are approximate technical metadata; keep them scoped to the owning subject, and do not present them as clinical features or reversible identifiers.
+
+## Model weights
+
+No model weights are committed to the repository. The default `yolo26n.pt` is downloaded from Ultralytics at runtime and is a general COCO model. Custom nail-detection weights supplied through `SCOPE_YOLO_MODEL_PATH` must have documented provenance, a licence that permits the intended use, and a recorded checkpoint version. Model weights can contain memorized training data; treat them as sensitive artifacts and review them before distribution.
 
 ## Before adding a dataset
 

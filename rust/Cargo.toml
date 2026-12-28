@@ -1,6 +1,6 @@
 [package]
 name = "scope-compute"
-version = "0.1.6-zeta"
+version = "0.1.7-eta"
 edition = "2024"
 rust-version = "1.85"
 description = "Parallel computer-vision features and luminance statistics for Scope"

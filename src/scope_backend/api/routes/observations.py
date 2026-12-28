@@ -25,6 +25,11 @@ from scope_backend.domain.observation import NailSite
 from scope_backend.infrastructure.database import get_db_session
 from scope_backend.infrastructure.models import ObservationRecord
 from scope_backend.infrastructure.repositories import ObservationRepository
+from scope_backend.ml.yolo import (
+    DetectionUnavailableError,
+    YoloDetector,
+    get_yolo_detector,
+)
 from scope_backend.services.fingerprint import create_fingerprint, perceptual_distance
 from scope_backend.services.image_inspection import ImageInspectionError, ImageInspector
 
@@ -37,6 +42,18 @@ def _inspection_semaphore(request: Request, settings: Settings) -> asyncio.Semap
         slots = asyncio.Semaphore(settings.inspection_concurrency_limit)
         request.app.state.inspection_slots = slots
     return slots
+
+
+def _yolo_detector(settings: Settings) -> YoloDetector | None:
+    if not settings.yolo_enabled:
+        return None
+    return get_yolo_detector(
+        model_path=settings.yolo_model_path,
+        confidence=settings.yolo_confidence,
+        image_size=settings.yolo_image_size,
+        device=settings.yolo_device,
+        max_detections=settings.yolo_max_detections,
+    )
 
 
 @router.post("", response_model=ObservationResponse, status_code=status.HTTP_201_CREATED)
@@ -95,9 +112,15 @@ async def create_observation(
                     max_pixels=settings.upload_max_pixels,
                     minimum_edge=settings.min_image_edge,
                     analysis_max_edge=settings.vision_analysis_max_edge,
+                    detector=_yolo_detector(settings),
                 ).inspect,
                 content,
             )
+        except DetectionUnavailableError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
         except ImageInspectionError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -137,6 +160,7 @@ async def create_observation(
         perceptual_hash=inspection.perceptual_hash,
         analysis_version=inspection.analysis_version,
         advanced_metrics=advanced_metrics,
+        detections=[detection.as_dict() for detection in inspection.detections],
     )
     return ObservationResponse.model_validate(record)
 

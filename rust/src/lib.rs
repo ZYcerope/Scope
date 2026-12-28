@@ -18,7 +18,9 @@ use rayon::prelude::*;
 
 use crate::descriptor::dhash::dhash_from_rgb;
 use crate::descriptor::hamming::hex_hamming_distance;
+use crate::image::plane::LumaPlane;
 use crate::pipeline::compute_extended_metrics;
+use crate::quality::exposure::histogram_metrics;
 use crate::stats::Moments;
 use crate::vision::compute_vision_metrics;
 
@@ -123,6 +125,24 @@ fn extended_metrics(
 }
 
 #[pyfunction]
+fn histogram_summary(
+    py: Python<'_>,
+    pixels: &Bound<'_, PyBytes>,
+    width: u32,
+    height: u32,
+) -> PyResult<(f64, f64, f64, f64, f64, f64)> {
+    let input = pixels.as_bytes();
+    validate_rgb(input)?;
+    let (width, height) = validate_dimensions(input.len(), width, height)?;
+    let owned = input.to_vec();
+    let values = py
+        .detach(move || histogram_metrics(&LumaPlane::from_rgb(&owned, width, height)).as_tuple());
+    Ok((
+        values[0], values[1], values[2], values[3], values[4], values[5],
+    ))
+}
+
+#[pyfunction]
 fn perceptual_hash(
     py: Python<'_>,
     pixels: &Bound<'_, PyBytes>,
@@ -147,6 +167,7 @@ fn scope_compute(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(luminance_statistics, module)?)?;
     module.add_function(wrap_pyfunction!(vision_metrics, module)?)?;
     module.add_function(wrap_pyfunction!(extended_metrics, module)?)?;
+    module.add_function(wrap_pyfunction!(histogram_summary, module)?)?;
     module.add_function(wrap_pyfunction!(perceptual_hash, module)?)?;
     module.add_function(wrap_pyfunction!(hamming_distance, module)?)?;
     Ok(())

@@ -37,6 +37,7 @@ class ObservationRepository:
         perceptual_hash: str,
         analysis_version: str,
         advanced_metrics: dict[str, float | int | str],
+        detections: list[dict[str, float | int | str | list[float]]],
     ) -> ObservationRecord:
         record = ObservationRecord(
             id=uuid4(),
@@ -62,6 +63,7 @@ class ObservationRepository:
             perceptual_hash=perceptual_hash,
             analysis_version=analysis_version,
             advanced_metrics=advanced_metrics,
+            detections=detections,
         )
         audit = AuditRecord(
             subject_id=subject_id,

@@ -8,13 +8,13 @@ from io import BytesIO
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from scope_backend.compute import (
-    blood_engine,
     extended_metrics,
+    histogram_summary,
     native_engine,
-    specialist_report,
     vision_metrics,
 )
 from scope_backend.domain.observation import ANALYSIS_VERSION
+from scope_backend.ml.yolo import Detection, DetectionUnavailableError, YoloDetector
 from scope_backend.services.quality import QualityAssessment, QualityPolicy
 
 
@@ -58,8 +58,9 @@ class ImageInspection:
     corner_ratio: float
     lbp_entropy: float
     hue_entropy: float
-    flat_block_ratio: float
     dominant_orientation_bin: int
+    detections: tuple[Detection, ...]
+    detection_model: str
     advanced_metrics: dict[str, float | int | str]
 
 
@@ -82,6 +83,7 @@ class ImageInspector:
         minimum_edge: int,
         analysis_max_edge: int = 1024,
         quality_policy: QualityPolicy | None = None,
+        detector: YoloDetector | None = None,
     ) -> None:
         if max_pixels < 1 or minimum_edge < 1 or analysis_max_edge < 64:
             raise ValueError("Image inspection limits must be positive and non-trivial.")
@@ -89,6 +91,7 @@ class ImageInspector:
         self.minimum_edge = minimum_edge
         self.analysis_max_edge = analysis_max_edge
         self.quality_policy = quality_policy or QualityPolicy()
+        self.detector = detector
 
     def inspect(self, content: bytes) -> ImageInspection:
         if not content:
@@ -123,21 +126,29 @@ class ImageInspector:
 
                 with Image.open(BytesIO(content)) as source:
                     source.load()
-                    normalized = ImageOps.exif_transpose(source).convert("RGB")
+                    original = ImageOps.exif_transpose(source).convert("RGB")
                     try:
-                        normalized.thumbnail(
-                            (self.analysis_max_edge, self.analysis_max_edge),
-                            Image.Resampling.LANCZOS,
+                        detections: tuple[Detection, ...] = (
+                            self.detector.detect(original)
+                            if self.detector is not None
+                            else ()
                         )
-                        width, height = normalized.size
-                        rgb_bytes = normalized.tobytes()
-                        metrics = vision_metrics(rgb_bytes, width, height)
-                        specialist = specialist_report(rgb_bytes, width, height)
-                        extended = extended_metrics(rgb_bytes, width, height)
-                        exposure = specialist.exposure
+                        normalized = original.copy()
+                        try:
+                            normalized.thumbnail(
+                                (self.analysis_max_edge, self.analysis_max_edge),
+                                Image.Resampling.LANCZOS,
+                            )
+                            width, height = normalized.size
+                            rgb_bytes = normalized.tobytes()
+                            metrics = vision_metrics(rgb_bytes, width, height)
+                            histogram = histogram_summary(rgb_bytes, width, height)
+                            extended = extended_metrics(rgb_bytes, width, height)
+                        finally:
+                            normalized.close()
                     finally:
-                        normalized.close()
-        except ImageInspectionError:
+                        original.close()
+        except (ImageInspectionError, DetectionUnavailableError):
             raise
         except (
             UnidentifiedImageError,
@@ -159,32 +170,27 @@ class ImageInspector:
             contrast_stddev=contrast_stddev,
             sharpness_laplacian=sharpness_laplacian,
             gradient_mean=metrics.gradient_mean,
-            shadow_clip_ratio=exposure.shadow_clip_ratio,
-            highlight_clip_ratio=exposure.highlight_clip_ratio,
+            shadow_clip_ratio=histogram.shadow_clip_ratio,
+            highlight_clip_ratio=histogram.highlight_clip_ratio,
             exposure_balance=metrics.exposure_balance,
             minimum_edge=self.minimum_edge,
         )
 
+        detection_model = self.detector.model_path if self.detector is not None else ""
         advanced: dict[str, float | int | str] = {
             "gradient_p95": round(metrics.gradient_p95, 3),
             "tenengrad_mean": round(metrics.tenengrad_mean, 3),
             "saturation_mean": round(metrics.saturation_mean, 4),
             "local_contrast": round(metrics.local_contrast, 3),
             "exposure_balance": round(metrics.exposure_balance, 4),
-            "dynamic_range": round(exposure.dynamic_range, 4),
-            "cv_engine": f"{native_engine()}+{blood_engine()}",
-            "tone_mean": round(specialist.tone.mean, 3),
-            "tone_standard_deviation": round(specialist.tone.stddev, 3),
-            "tone_p10": round(specialist.tone.p10, 4),
-            "tone_p90": round(specialist.tone.p90, 4),
-            "histogram_entropy": round(specialist.histogram.entropy_bits, 4),
-            "histogram_dominant_bin": specialist.histogram.dominant_bin,
-            "focal_gradient_mean": round(specialist.focus.gradient_mean, 3),
-            "focal_strong_edge_density": round(specialist.focus.strong_edge_density, 5),
-            "residual_noise": round(specialist.noise.noise_sigma, 4),
-            "flat_block_ratio": round(specialist.uniformity.flat_block_ratio, 5),
-            "busy_block_ratio": round(specialist.uniformity.busy_block_ratio, 5),
-            "blood_kernels": blood_engine(),
+            "dynamic_range": round(histogram.dynamic_range, 4),
+            "cv_engine": native_engine(),
+            "histogram_entropy": round(histogram.entropy_bits, 4),
+            "histogram_median": round(histogram.median_luminance, 4),
+            "histogram_p05": round(histogram.p05_luminance, 4),
+            "histogram_p95": round(histogram.p95_luminance, 4),
+            "detection_model": detection_model,
+            "detection_count": len(detections),
         }
         advanced.update(extended.as_mapping())
 
@@ -206,24 +212,25 @@ class ImageInspector:
             exposure_balance=round(metrics.exposure_balance, 4),
             gradient_p95=round(metrics.gradient_p95, 3),
             tenengrad_mean=round(metrics.tenengrad_mean, 3),
-            luminance_entropy=round(exposure.entropy_bits, 4),
-            shadow_clip_ratio=round(exposure.shadow_clip_ratio, 5),
-            highlight_clip_ratio=round(exposure.highlight_clip_ratio, 5),
-            dynamic_range=round(exposure.dynamic_range, 4),
+            luminance_entropy=round(histogram.entropy_bits, 4),
+            shadow_clip_ratio=round(histogram.shadow_clip_ratio, 5),
+            highlight_clip_ratio=round(histogram.highlight_clip_ratio, 5),
+            dynamic_range=round(histogram.dynamic_range, 4),
             perceptual_hash=extended.dhash,
             average_hash=extended.ahash,
             analysis_version=ANALYSIS_VERSION,
-            cv_engine=f"{native_engine()}+{blood_engine()}",
+            cv_engine=native_engine(),
             assessment=assessment,
-            tone_skewness=round(specialist.tone.skewness, 5),
-            tone_kurtosis=round(specialist.tone.kurtosis, 5),
-            chromatic_ratio=round(specialist.color.chromatic_ratio, 5),
-            noise_sigma=round(specialist.noise.noise_sigma, 4),
+            tone_skewness=round(extended.luminance_skewness, 5),
+            tone_kurtosis=round(extended.luminance_kurtosis, 5),
+            chromatic_ratio=round(extended.chromatic_ratio, 5),
+            noise_sigma=round(extended.noise_sigma, 4),
             blockiness=round(extended.blockiness, 5),
             corner_ratio=round(extended.corner_ratio, 5),
             lbp_entropy=round(extended.lbp_entropy, 5),
             hue_entropy=round(extended.hue_entropy, 5),
-            flat_block_ratio=round(specialist.uniformity.flat_block_ratio, 5),
-            dominant_orientation_bin=specialist.orientation.dominant_bin,
+            dominant_orientation_bin=extended.dominant_orientation_bin,
+            detections=detections,
+            detection_model=detection_model,
             advanced_metrics=advanced,
         )

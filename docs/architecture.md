@@ -2,7 +2,7 @@
 
 ## Design intent
 
-Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, computer-vision orchestration, and native computation. It is a full backend only: there is no frontend, no template rendering, and no user interface code. The current release is `0.1.6-zeta`.
+Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, computer-vision orchestration, YOLO26 detection, and native computation. It is a full backend only: there is no frontend, no template rendering, and no user interface code. The current release is `0.1.7-eta`.
 
 The project does not use microservices. A single deployable API keeps operations manageable while preserving boundaries that can be extracted only when measured workload requires them.
 
@@ -14,19 +14,19 @@ The project does not use microservices. A single deployable API keeps operations
 4. The API checks declared content length and reads at most the configured upload limit plus one byte.
 5. Binary signatures are sniffed before decoding. Only JPEG, PNG, and WebP are accepted, and Pillow must report the same format.
 6. Pillow validates frame count, dimensions, decoded pixel count, and decodability. EXIF orientation is applied in memory.
-7. A bounded thumbnail is produced with Lanczos resampling using `SCOPE_VISION_ANALYSIS_MAX_EDGE`.
-8. The Rust base kernel computes luminance statistics, Sobel gradient statistics, Laplacian variance, colorfulness, saturation, local contrast, and exposure balance from a compact RGB byte buffer while the Python GIL is released.
-9. The Rust extended kernel computes 22 additional metrics, a dHash, and an aHash from the same buffer while the GIL is released.
-10. Eleven Blood specialist kernels compute exposure, tone, colour, histogram, per-channel contrast, quadrant balance, focus, noise, orientation, block uniformity, and grid summaries. If the library is missing or any kernel fails, an equivalent Python fallback runs per kernel.
+7. When detection is enabled, the YOLO26 model runs on the decoded RGB image. Results are normalized to 0–1 coordinates and ordered by confidence.
+8. A bounded thumbnail is produced with Lanczos resampling using `SCOPE_VISION_ANALYSIS_MAX_EDGE`.
+9. The Rust base kernel computes luminance statistics, Sobel gradient statistics, Laplacian variance, colorfulness, saturation, local contrast, and exposure balance from a compact RGB byte buffer while the Python GIL is released.
+10. The Rust extended kernel computes 22 additional metrics, a dHash, and an aHash from the same buffer while the GIL is released. The Rust histogram kernel computes 256-bin luminance entropy, clipping ratios, median, and 5th/95th percentiles.
 11. The quality policy produces technical signals, a score from 0 to 100, and a gate value.
 12. Original image bytes are fingerprinted with HMAC-SHA256 and discarded after the request.
-13. Observation metadata, the advanced metric document, and an audit event are committed together.
+13. Observation metadata, the advanced metric document, the detection list, and an audit event are committed together.
 
 ## Layers
 
 ### API
 
-Owns routing, HTTP contracts, multipart validation, timeline deltas, and response schemas. CPU-heavy image inspection is dispatched to a worker thread through an application-level semaphore so it does not block the asynchronous request loop and cannot oversubscribe the CPU.
+Owns routing, HTTP contracts, multipart validation, timeline deltas, and response schemas. CPU-heavy image inspection, including YOLO26 inference, is dispatched to a worker thread through an application-level semaphore so it does not block the asynchronous request loop and cannot oversubscribe the CPU.
 
 ### Core
 
@@ -34,11 +34,11 @@ Owns JWT verification, request IDs, structured application logs, and the token-b
 
 ### Domain
 
-Defines the permitted nail-site vocabulary, quality signal names, quality gate values, and the current analysis version (`cv-2`) independently of FastAPI and SQLAlchemy.
+Defines the permitted nail-site vocabulary, quality signal names, quality gate values, and the current analysis version (`cv-3`) independently of FastAPI and SQLAlchemy.
 
 ### Services
 
-Owns image inspection, fingerprinting, and capture-quality policy. The image inspector validates the full payload but computes metrics on a bounded thumbnail. Quality signals are technical capture heuristics and must never be interpreted as disease features.
+Owns image inspection, fingerprinting, and capture-quality policy. The image inspector validates the full payload, runs optional YOLO26 detection, and computes quality metrics on a bounded thumbnail. Quality signals are technical capture heuristics and must never be interpreted as disease features.
 
 ### Infrastructure
 
@@ -46,11 +46,17 @@ Owns asynchronous database sessions, SQLAlchemy records, repository transactions
 
 ### Machine learning
 
-The model registry checks the configured manifest, confines artifact paths to the manifest directory, streams artifact digests, and blocks unapproved inference. An artifact hash is an integrity control, not clinical approval. No model weights are shipped.
+#### YOLO26 detection
 
-### Native compute
+`src/scope_backend/ml/yolo.py` wraps Ultralytics YOLO26. The detector loads its model lazily, caches one instance per configuration, serializes prediction calls with a lock, and raises a typed `DetectionUnavailableError` when a model cannot be loaded or cannot process an image. The observation route maps that error to HTTP 503 so a missing detector is visible instead of silently returning an empty result.
 
-#### Rust
+The default `yolo26n.pt` is a general COCO model. Nail-specific detection requires a trained YOLO26 model supplied through `SCOPE_YOLO_MODEL_PATH`. Weights are not shipped in the repository. Detection outputs are technical object boxes, not diagnosis.
+
+#### Clinical model registry
+
+The model registry checks the configured manifest, confines artifact paths to the manifest directory, streams artifact digests, and blocks unapproved inference. An artifact hash is an integrity control, not clinical approval. No clinical model weights are shipped and no diagnostic endpoint exists.
+
+### Native compute (Rust)
 
 The Rust/PyO3 extension is split into focused modules:
 
@@ -64,7 +70,7 @@ The Rust/PyO3 extension is split into focused modules:
 | `texture.rs` | Uniform LBP histogram, GLCM features, Shannon entropy |
 | `edges.rs` | Gradient orientation histogram, Harris corner summary |
 | `descriptor.rs` | dHash, aHash, Hamming distance and hex parsing |
-| `quality.rs` | Immerkaer-style noise estimate, JPEG-style blockiness, exposure shape and balance |
+| `quality.rs` | Immerkaer-style noise estimate, JPEG-style blockiness, exposure shape and balance, 256-bin histogram summary |
 | `pipeline.rs` | Combined extended metric computation and descriptor assembly |
 | `vision.rs` | Base computer-vision kernel and the original 13-value metric tuple |
 
@@ -72,19 +78,14 @@ The RGB buffer is copied once into owned memory before the GIL is released. Rayo
 
 The Python fallback implements the same definitions with online variance and no compiled extension. Parity checks validate the fallback against the native kernel during verification.
 
-#### Blood
-
-`blood/*.blood` exports eleven narrow C ABI functions. `blood/package.blood` declares every exported symbol in its FFI manifest and the package root builds one shared library. The Python adapter in `src/scope_backend/compute/blood.py` loads the shared library from `SCOPE_BLOOD_LIBRARY`, the installed package root, or a local `blood` folder. It registers each calling thread with `blood_thread_enter`, invokes the requested kernel, checks the return code and trap code, validates finite outputs, and leaves the runtime thread state in `finally`.
-
-Blood 0.0.25 is upstream pre-alpha software. Scope therefore treats Blood as an optional specialist kernel: any load failure, trap, non-zero code, or non-finite output falls back to the Python implementation. The API never fails only because Blood is unavailable. Capabilities and liveness report `blood` or `python_fallback` and the number of active kernels so operators can see the active engine.
-
 ## Data boundaries
 
 | Data | Behaviour |
 |---|---|
 | Original image bytes | Decoded in memory and discarded |
 | Image fingerprint | HMAC-SHA256 with a server-side secret |
+| YOLO26 detections | Class identifier, class name, confidence, normalized bounding box; stored as JSON |
 | Perceptual hashes | 64-bit dHash and aHash technical descriptors, subject-scoped |
 | Image dimensions and format | Stored |
 | Technical metrics | Stored as columns and in the `advanced_metrics` JSON document |
-| Model artifacts | Not shipped; registry checks only |
+| Model artifacts | Not shipped; operator supplies trusted weights |

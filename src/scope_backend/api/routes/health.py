@@ -5,26 +5,25 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from scope_backend.compute import (
-    BLOOD_KERNELS,
-    blood_engine,
-    blood_runtime_info,
-    native_engine,
-)
+from scope_backend.api.routes.capabilities import _detection_status
+from scope_backend.compute import native_engine
+from scope_backend.config import Settings, get_settings
 from scope_backend.infrastructure.database import get_db_session
 
 router = APIRouter(prefix="/health", tags=["health"])
 
 
 @router.get("/live")
-async def liveness() -> dict[str, str]:
-    runtime = blood_runtime_info()
-    kernel_count = len(BLOOD_KERNELS) if runtime is None else runtime.kernel_count
+async def liveness(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, str]:
+    detection = _detection_status(settings)
     return {
         "status": "ok",
         "native_compute": native_engine(),
-        "exposure_kernel": blood_engine(),
-        "blood_kernels": str(kernel_count),
+        "detection_engine": "yolo26",
+        "detection_model": detection.model,
+        "detection_status": detection.state,
     }
 
 

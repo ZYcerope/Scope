@@ -20,10 +20,13 @@ target/
 *.so
 *.dylib
 *.dll
-blood/.blood/
-blood/libscope_blood.*
-blood/exposure.h
 scope.db
+models/*.pt
+models/*.onnx
+models/*.engine
+models/*.torchscript
+models/*.mlpackage
+models/*.tflite
 models/artifacts/
 data/
 uploads/

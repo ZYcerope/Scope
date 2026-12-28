@@ -43,7 +43,7 @@ def test_inspects_supported_image_and_returns_technical_signals() -> None:
     assert "flat_texture" in inspection.quality_signals
     assert inspection.quality_gate == "recapture_recommended"
     assert len(inspection.perceptual_hash) == 16
-    assert inspection.analysis_version == "cv-2"
+    assert inspection.analysis_version == "cv-3"
     assert inspection.quality_score < 100.0
 
 

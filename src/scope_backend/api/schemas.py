@@ -7,6 +7,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from scope_backend.domain.observation import NailSite
 
 
+class DetectionResponse(BaseModel):
+    class_id: int = Field(ge=0)
+    class_name: str = Field(min_length=1, max_length=128)
+    confidence: float = Field(ge=0.0, le=1.0)
+    bbox: list[float] = Field(min_length=4, max_length=4)
+
+
 class ObservationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -30,6 +37,7 @@ class ObservationResponse(BaseModel):
     analysis_version: str = Field(min_length=1, max_length=16)
     quality_signals: list[str]
     quality_gate: Literal["basic_checks_passed", "recapture_recommended"]
+    detections: list[DetectionResponse] = Field(default_factory=list)
 
 
 class TimelineResponse(ObservationResponse):
@@ -49,9 +57,12 @@ class CapabilitiesResponse(BaseModel):
     disease_diagnosis: bool
     treatment_recommendations: bool
     native_compute: str
-    exposure_kernel: str
     native_capabilities: list[str]
-    blood_kernel_count: int
+    detection_enabled: bool
+    detection_engine: str
+    detection_model: str
+    detection_status: str
+    detection_reason: str
     extended_cv_metrics: bool
     perceptual_hash_kernel: bool
     rate_limiting: bool

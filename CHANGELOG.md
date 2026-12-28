@@ -2,6 +2,41 @@
 
 Semua perubahan penting Scope dicatat di sini. Format mengikuti Keep a Changelog, dengan nomor versi prarilis yang melompat sesuai tahap rilis proyek. Tanggal memakai WIB.
 
+## 0.1.7-eta - 2026-12-28
+
+### YOLO26 detection
+
+- Add `scope_backend.ml.yolo` with a lazy Ultralytics YOLO26 detector: model loading, thread-safe inference, confidence and image-size controls, maximum detection count, normalized bounding boxes, and confidence-ordered results.
+- Add configuration for `SCOPE_YOLO_ENABLED`, `SCOPE_YOLO_MODEL_PATH` (default `yolo26n.pt`), `SCOPE_YOLO_CONFIDENCE`, `SCOPE_YOLO_IMAGE_SIZE`, `SCOPE_YOLO_DEVICE`, and `SCOPE_YOLO_MAX_DETECTIONS`.
+- Run detection on the decoded, EXIF-normalized RGB image inside the bounded inspection worker thread; serialize model calls with an internal lock and cache detector instances.
+- Add migration `0004_scope_yolo_detection` with the `detections` JSON column and persist detections for every observation.
+- Extend observation responses with the `detections` list (`class_id`, `class_name`, `confidence`, normalized `bbox`).
+- Return `503` when detection is enabled but the model cannot load or process an image.
+- Extend `/v1/health/live` and `/v1/capabilities` with the YOLO engine, model, status, and reason instead of Blood kernel fields.
+- Add Ultralytics as a runtime dependency and use CPU PyTorch in the production Docker image with the required OpenCV runtime libraries.
+- Mount `./models` read-only in Compose and default the Compose model path to `models/nail-yolo26.pt`.
+
+### Blood removal and histogram in Rust
+
+- Remove the entire Blood integration: eleven kernel sources, package manifest, adapters, Python fallback, build script, tests, CI job, Docker stage, environment variable, and documentation.
+- Add a Rust `histogram_summary` binding with a pure-Python fallback for 256-bin luminance entropy, shadow and highlight clipping ratios, median, and 5th/95th percentiles.
+- Replace Blood exposure, tone, colour, histogram, and uniformity fields with the Rust histogram summary and extended metrics.
+- Raise Rust unit tests to seventy-one with histogram clipping and entropy coverage.
+- Bump the analysis pipeline to `cv-3`.
+
+### Release and repository
+
+- Keep all release work directly on `main`; no feature branches are used.
+- Keep the commit author and contributor list limited to the repository owner, ZYcerope.
+- Version the Python package, Rust crate, documentation, and changelog together as `0.1.7-eta`.
+
+### Safety boundary
+
+- Disease diagnosis, disease probabilities, treatment advice, and medical urgency remain disabled.
+- YOLO26 detections and technical image measurements are not clinical findings.
+- No trained model weights are committed; the default `yolo26n.pt` is a general COCO model downloaded by Ultralytics, and nail-specific weights must be supplied by the operator.
+- Original image bytes are not persisted.
+
 ## 0.1.6-zeta - 2026-12-28
 
 ### Extended computer vision

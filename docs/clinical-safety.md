@@ -1,8 +1,8 @@
 # Clinical safety and intended use
 
-## Intended use in 0.1.6-zeta
+## Intended use in 0.1.7-eta
 
-Scope is a research-stage technical backend. It accepts an image for integrity and computer-vision capture-quality checks, records observation metadata, and supports a site-specific technical timeline.
+Scope is a research-stage technical backend. It accepts an image for integrity checks, runs a YOLO26 object detector, computes computer-vision capture-quality metrics, records observation metadata, and supports a site-specific technical timeline.
 
 It does not interpret clinical meaning.
 
@@ -10,9 +10,11 @@ The service must not be represented as a diagnostic device, a substitute for a q
 
 The API capability response explicitly reports that disease diagnosis and treatment recommendations are disabled.
 
-## Technical image signals
+## Technical image signals and detections
 
 Brightness, contrast, edge strength, sharpness, edge density, colourfulness, entropy, clipping ratios, exposure balance, perceptual distance, and the quality score describe image capture properties. They are not disease features and must not be converted into medical scores without a separate validated research protocol.
+
+YOLO26 detections report object class, confidence, and a bounding box. The default `yolo26n.pt` model is a general COCO object detector, not a nail-disorder classifier. A custom nail-detection model would still output technical detections, not diagnoses, until it passes separate clinical validation.
 
 A low-resolution, underexposed, overexposed, low-contrast, blurred, flat, clipped, or unevenly illuminated image can be marked for recapture. Passing these checks does not mean that the photograph is clinically adequate.
 
@@ -40,7 +42,7 @@ These findings make it inappropriate to expose an unvalidated classifier as a co
 
 The observation endpoint requires a processing-consent flag and consent-version string. This is a technical control, not a legal determination that consent is sufficient in every jurisdiction.
 
-This release does not retain source images. It stores a fingerprint and limited technical metadata. Production use still requires a privacy impact assessment, retention schedule, deletion workflow, access audit, and reviewed identity system. Additional safeguards are necessary for minors and other vulnerable groups.
+This release does not retain source images. It stores a fingerprint, technical metadata, and detection results. Production use still requires a privacy impact assessment, retention schedule, deletion workflow, access audit, and reviewed identity system. Additional safeguards are necessary for minors and other vulnerable groups.
 
 ## Human review
 

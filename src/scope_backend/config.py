@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     rate_limit_window_seconds: int = 60
     docs_enabled: bool = True
     model_manifest_path: str | None = None
+    yolo_enabled: bool = True
+    yolo_model_path: str = "yolo26n.pt"
+    yolo_confidence: float = 0.25
+    yolo_image_size: int = 640
+    yolo_device: str | None = None
+    yolo_max_detections: int = 100
 
     @model_validator(mode="after")
     def validate_runtime_configuration(self) -> Settings:
@@ -58,6 +64,15 @@ class Settings(BaseSettings):
             raise ValueError("Database pool sizing is invalid.")
         if self.database_pool_timeout_seconds < 1 or self.database_pool_recycle_seconds < 0:
             raise ValueError("Database pool timing is invalid.")
+        if self.yolo_enabled:
+            if not self.yolo_model_path.strip():
+                raise ValueError("The YOLO model path must not be empty when detection is enabled.")
+            if not 0.0 <= self.yolo_confidence <= 1.0:
+                raise ValueError("The YOLO confidence threshold must be between 0 and 1.")
+            if self.yolo_image_size < 32 or self.yolo_image_size > 4096:
+                raise ValueError("The YOLO image size must be between 32 and 4096.")
+            if self.yolo_max_detections < 1 or self.yolo_max_detections > 1000:
+                raise ValueError("The YOLO maximum detection count must be between 1 and 1000.")
         if self.environment == "production":
             if not self.database_url.startswith("postgresql+asyncpg://"):
                 raise ValueError("Production requires PostgreSQL with the async driver.")

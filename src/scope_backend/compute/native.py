@@ -27,12 +27,16 @@ _EDGE_MAGNITUDE_THRESHOLD = 32.0
 _LOCAL_CONTRAST_BLOCK = 8
 
 _RustExtended = Callable[[bytes, int, int], tuple[list[float], str, str]]
+_RustHistogram = Callable[
+    [bytes, int, int], tuple[float, float, float, float, float, float]
+]
 _RustHash = Callable[[bytes, int, int], str]
 _RustHamming = Callable[[str, str], int]
 
 _rust_luminance_statistics: _RustStatistics | None
 _rust_vision_metrics: _RustVision | None
 _rust_extended_metrics: _RustExtended | None
+_rust_histogram_summary: _RustHistogram | None
 _rust_perceptual_hash: _RustHash | None
 _rust_hamming_distance: _RustHamming | None
 
@@ -40,6 +44,7 @@ try:
     from scope_compute import (
         extended_metrics as _rust_extended_metrics,
         hamming_distance as _rust_hamming_distance,
+        histogram_summary as _rust_histogram_summary,
         luminance_statistics as _rust_luminance_statistics,
         perceptual_hash as _rust_perceptual_hash,
         vision_metrics as _rust_vision_metrics,
@@ -48,6 +53,7 @@ except (ImportError, OSError):
     _rust_luminance_statistics = None
     _rust_vision_metrics = None
     _rust_extended_metrics = None
+    _rust_histogram_summary = None
     _rust_perceptual_hash = None
     _rust_hamming_distance = None
 
@@ -79,6 +85,8 @@ def native_capabilities() -> tuple[str, ...]:
         capabilities.append("vision_metrics")
     if _rust_extended_metrics is not None:
         capabilities.append("extended_metrics")
+    if _rust_histogram_summary is not None:
+        capabilities.append("histogram_summary")
     if _rust_perceptual_hash is not None:
         capabilities.append("perceptual_hash")
     if _rust_hamming_distance is not None:
@@ -362,6 +370,20 @@ def vision_metrics(
 
 
 @dataclass(frozen=True, slots=True)
+class HistogramSummary:
+    shadow_clip_ratio: float
+    highlight_clip_ratio: float
+    entropy_bits: float
+    median_luminance: float
+    p05_luminance: float
+    p95_luminance: float
+
+    @property
+    def dynamic_range(self) -> float:
+        return max(self.p95_luminance - self.p05_luminance, 0.0)
+
+
+@dataclass(frozen=True, slots=True)
 class ExtendedVisionMetrics:
     luminance_skewness: float
     luminance_kurtosis: float
@@ -415,6 +437,32 @@ class ExtendedVisionMetrics:
             "dhash": self.dhash,
             "ahash": self.ahash,
         }
+
+
+def histogram_summary(
+    rgb_pixels: bytes | bytearray | memoryview,
+    width: int,
+    height: int,
+) -> HistogramSummary:
+    if width < 1 or height < 1:
+        raise ValueError("Image width and height must be positive.")
+    try:
+        values = bytes(rgb_pixels)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("RGB input must contain byte-compatible channel values.") from exc
+    if len(values) != width * height * 3:
+        raise ValueError("RGB input length must equal width * height * 3.")
+
+    if _rust_histogram_summary is not None:
+        result = _rust_histogram_summary(values, width, height)
+        if len(result) != 6:
+            raise RuntimeError("The native histogram kernel returned an unexpected result shape.")
+        return HistogramSummary(*result)
+
+    from scope_backend.compute.fallback import python_histogram_summary
+
+    fallback = python_histogram_summary(values)
+    return HistogramSummary(*fallback)
 
 
 def _decode_extended(values: Sequence[float], dhash: str, ahash: str) -> ExtendedVisionMetrics:

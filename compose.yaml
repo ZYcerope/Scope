@@ -32,7 +32,15 @@ services:
       SCOPE_RATE_LIMIT_ENABLED: ${SCOPE_RATE_LIMIT_ENABLED:-true}
       SCOPE_RATE_LIMIT_REQUESTS: ${SCOPE_RATE_LIMIT_REQUESTS:-120}
       SCOPE_RATE_LIMIT_WINDOW_SECONDS: ${SCOPE_RATE_LIMIT_WINDOW_SECONDS:-60}
+      SCOPE_YOLO_ENABLED: ${SCOPE_YOLO_ENABLED:-true}
+      SCOPE_YOLO_MODEL_PATH: ${SCOPE_YOLO_MODEL_PATH:-models/nail-yolo26.pt}
+      SCOPE_YOLO_CONFIDENCE: ${SCOPE_YOLO_CONFIDENCE:-0.25}
+      SCOPE_YOLO_IMAGE_SIZE: ${SCOPE_YOLO_IMAGE_SIZE:-640}
+      SCOPE_YOLO_DEVICE: ${SCOPE_YOLO_DEVICE:-}
+      SCOPE_YOLO_MAX_DETECTIONS: ${SCOPE_YOLO_MAX_DETECTIONS:-100}
       SCOPE_DOCS_ENABLED: "false"
+    volumes:
+      - ./models:/app/models:ro
     command: ["sh", "-c", "alembic upgrade head && uvicorn scope_backend.main:app --host 0.0.0.0 --port 8000"]
     ports:
       - "127.0.0.1:8000:8000"
