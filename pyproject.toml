@@ -54,6 +54,9 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/nailscope"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"src/nailscope_compute.pyi" = "nailscope_compute.pyi"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
