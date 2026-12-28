@@ -1,4 +1,8 @@
-#[derive(Clone, Copy, Default)]
+pub mod correlation;
+pub mod histogram;
+pub mod quantiles;
+
+#[derive(Clone, Copy, Debug, Default)]
 pub struct Moments {
     pub count: u64,
     pub mean: f64,

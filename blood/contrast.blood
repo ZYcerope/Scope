@@ -1,0 +1,133 @@
+namespace scope_blood.contrast
+
+// Specialist per-channel contrast kernel for Scope's computer-vision pipeline.
+// Input: packed RGB8 pixels (three bytes per pixel).
+// Output: fourteen f64 values written to `out`:
+//   [0..2] mean of red, green, blue channels (0..255)
+//   [3..5] standard deviation of red, green, blue channels
+//   [6..8] shadow clipping ratio of red, green, blue channels
+//   [9..11] highlight clipping ratio of red, green, blue channels
+//   [12] global shadow clipping ratio (luminance below 8)
+//   [13] global highlight clipping ratio (luminance above 247)
+// Return codes: 0 success, -1 output buffer too small, -2 invalid RGB input.
+@export("scope_blood_contrast_report")
+pub fn contrast_report(rgb: [u8], mut out: [f64]) -> i32 {
+    if out.len() < 14 {
+        return -1
+    }
+    if rgb.len() == 0 || rgb.len() % 3 != 0 {
+        return -2
+    }
+
+    let pixel_count = rgb.len() / 3
+    let total = pixel_count.to_f64()
+    let red_sum: f64 = 0.0
+    let green_sum: f64 = 0.0
+    let blue_sum: f64 = 0.0
+    let red_squares: f64 = 0.0
+    let green_squares: f64 = 0.0
+    let blue_squares: f64 = 0.0
+    let shadow_red: u64 = 0
+    let shadow_green: u64 = 0
+    let shadow_blue: u64 = 0
+    let highlight_red: u64 = 0
+    let highlight_green: u64 = 0
+    let highlight_blue: u64 = 0
+    let global_shadow: u64 = 0
+    let global_highlight: u64 = 0
+    for i in 0..pixel_count {
+        let r = rgb[i * 3].to_f64()
+        let g = rgb[i * 3 + 1].to_f64()
+        let b = rgb[i * 3 + 2].to_f64()
+        red_sum += r
+        green_sum += g
+        blue_sum += b
+        red_squares += r * r
+        green_squares += g * g
+        blue_squares += b * b
+        if r < 8.0 {
+            shadow_red += 1
+        }
+        if g < 8.0 {
+            shadow_green += 1
+        }
+        if b < 8.0 {
+            shadow_blue += 1
+        }
+        if r > 247.0 {
+            highlight_red += 1
+        }
+        if g > 247.0 {
+            highlight_green += 1
+        }
+        if b > 247.0 {
+            highlight_blue += 1
+        }
+        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        if luminance < 8.0 {
+            global_shadow += 1
+        }
+        if luminance > 247.0 {
+            global_highlight += 1
+        }
+    }
+
+    let red_mean = red_sum / total
+    let green_mean = green_sum / total
+    let blue_mean = blue_sum / total
+    let red_variance = red_squares / total - red_mean * red_mean
+    let green_variance = green_squares / total - green_mean * green_mean
+    let blue_variance = blue_squares / total - blue_mean * blue_mean
+    out[0] = red_mean
+    out[1] = green_mean
+    out[2] = blue_mean
+    out[3] = if red_variance > 0.0 { red_variance.sqrt() } else { 0.0 }
+    out[4] = if green_variance > 0.0 { green_variance.sqrt() } else { 0.0 }
+    out[5] = if blue_variance > 0.0 { blue_variance.sqrt() } else { 0.0 }
+    out[6] = shadow_red.to_f64() / total
+    out[7] = shadow_green.to_f64() / total
+    out[8] = shadow_blue.to_f64() / total
+    out[9] = highlight_red.to_f64() / total
+    out[10] = highlight_green.to_f64() / total
+    out[11] = highlight_blue.to_f64() / total
+    out[12] = global_shadow.to_f64() / total
+    out[13] = global_highlight.to_f64() / total
+    0
+}
+
+test "uniform blue block reports per-channel statistics" {
+    let rgb = Vec.filled<u8>(300, 0)
+    for i in 0..100 {
+        rgb[i * 3 + 2] = 200
+    }
+    let out = Vec.filled<f64>(14, 0.0)
+    let code = contrast_report(rgb.view_of(), mut out)
+    assert code == 0
+    assert out[0] == 0.0
+    assert out[2] > 199.0 && out[2] < 201.0
+    assert out[5] < 1.0
+}
+
+test "clipping ratios are reported per channel" {
+    let rgb = Vec.filled<u8>(300, 255)
+    for i in 0..100 {
+        rgb[i * 3] = 0
+    }
+    let out = Vec.filled<f64>(14, 0.0)
+    let code = contrast_report(rgb.view_of(), mut out)
+    assert code == 0
+    assert out[6] == 1.0
+    assert out[7] == 0.0
+    assert out[9] == 0.0
+    assert out[10] > 0.99
+    assert out[11] > 0.99
+}
+
+test "rejects incomplete rgb input and small buffers" {
+    let out = Vec.filled<f64>(14, 0.0)
+    let rgb = Vec.filled<u8>(5, 10)
+    assert contrast_report(rgb.view_of(), mut out) == -2
+    let small = Vec.filled<f64>(2, 0.0)
+    let valid = Vec.filled<u8>(3, 10)
+    assert contrast_report(valid.view_of(), mut small) == -1
+}

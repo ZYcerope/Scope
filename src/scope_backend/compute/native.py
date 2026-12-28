@@ -26,17 +26,30 @@ _GRADIENT_BUCKET_COUNT = 1024
 _EDGE_MAGNITUDE_THRESHOLD = 32.0
 _LOCAL_CONTRAST_BLOCK = 8
 
+_RustExtended = Callable[[bytes, int, int], tuple[list[float], str, str]]
+_RustHash = Callable[[bytes, int, int], str]
+_RustHamming = Callable[[str, str], int]
+
 _rust_luminance_statistics: _RustStatistics | None
 _rust_vision_metrics: _RustVision | None
+_rust_extended_metrics: _RustExtended | None
+_rust_perceptual_hash: _RustHash | None
+_rust_hamming_distance: _RustHamming | None
 
 try:
     from scope_compute import (
+        extended_metrics as _rust_extended_metrics,
+        hamming_distance as _rust_hamming_distance,
         luminance_statistics as _rust_luminance_statistics,
+        perceptual_hash as _rust_perceptual_hash,
         vision_metrics as _rust_vision_metrics,
     )
 except (ImportError, OSError):
     _rust_luminance_statistics = None
     _rust_vision_metrics = None
+    _rust_extended_metrics = None
+    _rust_perceptual_hash = None
+    _rust_hamming_distance = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +71,19 @@ class VisionMetrics:
 
 def native_engine() -> str:
     return "rust" if _rust_vision_metrics is not None else "python_fallback"
+
+
+def native_capabilities() -> tuple[str, ...]:
+    capabilities: list[str] = []
+    if _rust_vision_metrics is not None:
+        capabilities.append("vision_metrics")
+    if _rust_extended_metrics is not None:
+        capabilities.append("extended_metrics")
+    if _rust_perceptual_hash is not None:
+        capabilities.append("perceptual_hash")
+    if _rust_hamming_distance is not None:
+        capabilities.append("hamming_distance")
+    return tuple(capabilities)
 
 
 def _online_moments(values: Sequence[float]) -> tuple[float, float]:
@@ -333,3 +359,145 @@ def vision_metrics(
         return VisionMetrics(*result)
 
     return _python_vision_metrics(values, width, height)
+
+
+@dataclass(frozen=True, slots=True)
+class ExtendedVisionMetrics:
+    luminance_skewness: float
+    luminance_kurtosis: float
+    illumination_balance: float
+    vertical_imbalance: float
+    horizontal_imbalance: float
+    noise_sigma: float
+    noise_quiet_ratio: float
+    noise_busy_ratio: float
+    blockiness: float
+    corner_ratio: float
+    corner_maximum: float
+    orientation_entropy: float
+    dominant_orientation_bin: int
+    lbp_entropy: float
+    lbp_uniformity: float
+    glcm_contrast: float
+    glcm_homogeneity: float
+    glcm_energy: float
+    laplacian_energy: float
+    chromatic_ratio: float
+    hue_entropy: float
+    coarse_entropy: float
+    dhash: str
+    ahash: str
+
+    def as_mapping(self) -> dict[str, float | int | str]:
+        return {
+            "luminance_skewness": round(self.luminance_skewness, 5),
+            "luminance_kurtosis": round(self.luminance_kurtosis, 5),
+            "illumination_balance": round(self.illumination_balance, 5),
+            "vertical_imbalance": round(self.vertical_imbalance, 5),
+            "horizontal_imbalance": round(self.horizontal_imbalance, 5),
+            "noise_sigma": round(self.noise_sigma, 4),
+            "noise_quiet_ratio": round(self.noise_quiet_ratio, 5),
+            "noise_busy_ratio": round(self.noise_busy_ratio, 5),
+            "blockiness": round(self.blockiness, 5),
+            "corner_ratio": round(self.corner_ratio, 5),
+            "corner_maximum": round(self.corner_maximum, 4),
+            "orientation_entropy": round(self.orientation_entropy, 5),
+            "dominant_orientation_bin": self.dominant_orientation_bin,
+            "lbp_entropy": round(self.lbp_entropy, 5),
+            "lbp_uniformity": round(self.lbp_uniformity, 5),
+            "glcm_contrast": round(self.glcm_contrast, 5),
+            "glcm_homogeneity": round(self.glcm_homogeneity, 5),
+            "glcm_energy": round(self.glcm_energy, 5),
+            "laplacian_energy": round(self.laplacian_energy, 4),
+            "chromatic_ratio": round(self.chromatic_ratio, 5),
+            "hue_entropy": round(self.hue_entropy, 5),
+            "coarse_entropy": round(self.coarse_entropy, 5),
+            "dhash": self.dhash,
+            "ahash": self.ahash,
+        }
+
+
+def _decode_extended(values: Sequence[float], dhash: str, ahash: str) -> ExtendedVisionMetrics:
+    if len(values) != 22:
+        raise RuntimeError("The native extended kernel returned an unexpected result shape.")
+    return ExtendedVisionMetrics(
+        luminance_skewness=values[0],
+        luminance_kurtosis=values[1],
+        illumination_balance=values[2],
+        vertical_imbalance=values[3],
+        horizontal_imbalance=values[4],
+        noise_sigma=values[5],
+        noise_quiet_ratio=values[6],
+        noise_busy_ratio=values[7],
+        blockiness=values[8],
+        corner_ratio=values[9],
+        corner_maximum=values[10],
+        orientation_entropy=values[11],
+        dominant_orientation_bin=int(round(values[12])),
+        lbp_entropy=values[13],
+        lbp_uniformity=values[14],
+        glcm_contrast=values[15],
+        glcm_homogeneity=values[16],
+        glcm_energy=values[17],
+        laplacian_energy=values[18],
+        chromatic_ratio=values[19],
+        hue_entropy=values[20],
+        coarse_entropy=values[21],
+        dhash=dhash,
+        ahash=ahash,
+    )
+
+
+def extended_metrics(
+    rgb_pixels: bytes | bytearray | memoryview,
+    width: int,
+    height: int,
+) -> ExtendedVisionMetrics:
+    if width < 1 or height < 1:
+        raise ValueError("Image width and height must be positive.")
+    try:
+        values = bytes(rgb_pixels)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("RGB input must contain byte-compatible channel values.") from exc
+    if len(values) != width * height * 3:
+        raise ValueError("RGB input length must equal width * height * 3.")
+
+    if _rust_extended_metrics is not None:
+        raw_values, dhash, ahash = _rust_extended_metrics(values, width, height)
+        return _decode_extended(raw_values, dhash, ahash)
+
+    from scope_backend.compute.fallback import python_extended_metrics
+
+    fallback_values, fallback_dhash, fallback_ahash = python_extended_metrics(
+        values, width, height
+    )
+    return _decode_extended(fallback_values, fallback_dhash, fallback_ahash)
+
+
+def perceptual_hash_native(
+    rgb_pixels: bytes | bytearray | memoryview,
+    width: int,
+    height: int,
+) -> str:
+    if width < 1 or height < 1:
+        raise ValueError("Image width and height must be positive.")
+    values = bytes(rgb_pixels)
+    if len(values) != width * height * 3:
+        raise ValueError("RGB input length must equal width * height * 3.")
+    if _rust_perceptual_hash is not None:
+        return _rust_perceptual_hash(values, width, height)
+    from scope_backend.compute.fallback import python_extended_metrics
+
+    _, dhash, _ = python_extended_metrics(values, width, height)
+    return dhash
+
+
+def hash_hamming_distance(first: str, second: str) -> int:
+    if _rust_hamming_distance is not None:
+        return _rust_hamming_distance(first, second)
+    if len(first) != 16 or len(second) != 16:
+        raise ValueError("Perceptual hashes must contain exactly 16 hexadecimal characters.")
+    try:
+        return (int(first, 16) ^ int(second, 16)).bit_count()
+    except ValueError as exc:
+        raise ValueError("Perceptual hashes must contain only hexadecimal characters.") from exc

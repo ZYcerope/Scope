@@ -1,5 +1,44 @@
 # Changelog
 
+Semua perubahan penting Scope dicatat di sini. Format mengikuti Keep a Changelog, dengan nomor versi prarilis yang melompat sesuai tahap rilis proyek. Tanggal memakai WIB.
+
+## 0.1.6-zeta - 2026-12-28
+
+### Extended computer vision
+
+- Add twenty-two extended metrics to the Rust kernel through a new `extended_metrics` PyO3 binding: luminance skewness and kurtosis, illumination balance, vertical and horizontal imbalance, Immerkaer-style noise estimate, quiet and busy residual ratios, JPEG-style blockiness, Harris corner ratio and response, orientation entropy and dominant bin, uniform LBP entropy and uniformity, GLCM contrast, homogeneity, and energy, Laplacian energy, chromatic ratio, hue entropy, and coarse histogram entropy.
+- Add Rust `perceptual_hash` and `hamming_distance` bindings so the native pipeline computes dHash and Hamming distance without Python loops.
+- Expand the Rust crate into layered modules: `stats`, `image`, `filter`, `color`, `texture`, `edges`, `descriptor`, `quality`, and `pipeline`, each with focused unit tests.
+- Increase Rust unit tests to seventy covering moments, histograms, quantiles, correlation, integral images, resampling, kernel filters, blur, median filtering, colour conversion, opponent channels, colourfulness, LBP, GLCM, orientation, Harris corners, dHash, aHash, Hamming distance, noise, blockiness, exposure, and the extended pipeline.
+- Add an equivalent pure-Python fallback for all extended metrics with parity tests against the native implementation.
+
+### Blood specialist expansion
+
+- Grow the Blood specialist library from one kernel to eleven exported C ABI kernels: exposure, tone, colour, histogram, contrast, quadrant, focus, noise, orientation, uniformity, and grid reports.
+- Add thirty-three inline Blood tests across the eleven kernel files; all pass on the Blood VM engine.
+- Extend the defensive `ctypes` loader to bind and validate every kernel with trap checks, finite-output validation, bounded output slots, and per-kernel Python fallback.
+- Register all eleven symbols in `blood/package.blood` and build the package root into one shared library that exports every specialist function.
+- Extend the inspection pipeline to run the full Blood specialist report and store the technical results in the observation `advanced_metrics` document.
+
+### Backend and API
+
+- Bump the analysis pipeline to `cv-2`, store the average hash with the perceptual hash, and add the extended metric document to every observation record without a schema migration.
+- Extend `/v1/capabilities` with native capability names, Blood kernel count, and extended-metric availability.
+- Extend `/v1/health/live` with the active Blood kernel count.
+- Add `native_capabilities`, `native_capabilities` reporting, and `extended_metrics` to the compute package API.
+
+### Release and repository
+
+- Move all release work directly to the `main` branch; no feature branches are used.
+- Keep the commit author and contributor list limited to the repository owner, ZYcerope.
+- Version the Python package, Rust crate, Blood package, documentation, and changelog together as `0.1.6-zeta`.
+
+### Safety boundary
+
+- Disease diagnosis, disease probabilities, treatment advice, and medical urgency remain disabled.
+- Technical image measurements are not clinical indicators.
+- No trained model weights are included, and original image bytes are not persisted.
+
 ## 0.1.5-alpha - 2026-12-28
 
 ### Computer vision pipeline
@@ -78,9 +117,22 @@
 - Technical image measurements are not clinical indicators.
 - Original image bytes are not persisted.
 
-## 0.1.3-beta - 2026-12-28
+## 0.1.3-beta - 2026-12-27
 
 - Establish the Scope backend namespace and layered Python/Rust foundation.
 - Add site-specific observations, image integrity checks, technical image metrics, and audit records.
 - Add strict JWT validation, structured logging, database migrations, and model artifact integrity checks.
 - Add the optional native Rust compute extension.
+
+## 0.1.2 - 2026-12-26
+
+- Add the initial FastAPI application factory, settings model, and `/v1/health` endpoints.
+- Add subject-scoped observation records with SQLAlchemy and Alembic.
+- Add the first luminance statistics path with a pure-Python fallback.
+- Add basic security headers and request correlation identifiers.
+
+## 0.1.1 - 2026-12-25
+
+- Start the Scope backend project as a research-only nail-image observation backend.
+- Add the first package metadata, environment template, and repository documentation.
+- Define the clinical safety boundary: technical image measurements only, no disease diagnosis, no treatment advice, and no raw-image retention.

@@ -1,0 +1,109 @@
+namespace scope_blood.quadrant
+
+// Specialist illumination-balance kernel for Scope's computer-vision pipeline.
+// Input: packed RGB8 pixels with explicit width and height.
+// Output: seven f64 values written to `out`:
+//   [0] top-left quadrant mean luminance (0..1)
+//   [1] top-right quadrant mean luminance (0..1)
+//   [2] bottom-left quadrant mean luminance (0..1)
+//   [3] bottom-right quadrant mean luminance (0..1)
+//   [4] exposure balance (1 - range / 255), 0..1
+//   [5] vertical imbalance (top minus bottom mean, normalised)
+//   [6] horizontal imbalance (left minus right mean, normalised)
+// Return codes: 0 success, -1 output buffer too small, -2 invalid dimensions.
+@export("scope_blood_quadrant_report")
+pub fn quadrant_report(rgb: [u8], width: u32, height: u32, mut out: [f64]) -> i32 {
+    if out.len() < 7 {
+        return -1
+    }
+    if width < 2 || height < 2 {
+        return -2
+    }
+    let expected = width.to_u64() * height.to_u64() * 3
+    if expected != rgb.len() {
+        return -2
+    }
+
+    let middle_x = width / 2
+    let middle_y = height / 2
+    let sums = Vec.filled<f64>(4, 0.0)
+    let counts = Vec.filled<u64>(4, 0)
+    for y in 0..height {
+        let row_offset = y.to_u64() * width.to_u64() * 3
+        for x in 0..width {
+            let offset = row_offset + x.to_u64() * 3
+            let r = rgb[offset].to_f64()
+            let g = rgb[offset + 1].to_f64()
+            let b = rgb[offset + 2].to_f64()
+            let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            let index = if y >= middle_y {
+                if x >= middle_x { 3 } else { 2 }
+            } else {
+                if x >= middle_x { 1 } else { 0 }
+            }
+            sums[index] = sums[index] + luminance
+            counts[index] = counts[index] + 1
+        }
+    }
+
+    for i in 0..4 {
+        let mean = if counts[i] > 0 { sums[i] / counts[i].to_f64() } else { 0.0 }
+        out[i] = mean / 255.0
+    }
+    let minimum = 255.0
+    let maximum: f64 = 0.0
+    for i in 0..4 {
+        let value = out[i] * 255.0
+        if value < minimum {
+            minimum = value
+        }
+        if value > maximum {
+            maximum = value
+        }
+    }
+    let balance = 1.0 - (maximum - minimum) / 255.0
+    let top = (out[0] + out[1]) * 0.5
+    let bottom = (out[2] + out[3]) * 0.5
+    let left = (out[0] + out[2]) * 0.5
+    let right = (out[1] + out[3]) * 0.5
+    out[4] = if balance < 0.0 { 0.0 } else { if balance > 1.0 { 1.0 } else { balance } }
+    out[5] = top - bottom
+    out[6] = left - right
+    0
+}
+
+test "uniform image has balanced quadrants" {
+    let rgb = Vec.filled<u8>(300, 90)
+    let out = Vec.filled<f64>(7, 0.0)
+    let code = quadrant_report(rgb.view_of(), 10, 10, mut out)
+    assert code == 0
+    assert out[4] > 0.999
+    assert out[5] == 0.0
+    assert out[6] == 0.0
+}
+
+test "dark top-left quadrant lowers balance" {
+    let rgb = Vec.filled<u8>(300, 220)
+    for y in 0..5 {
+        for x in 0..5 {
+            let offset = (y * 10 + x) * 3
+            rgb[offset] = 20
+            rgb[offset + 1] = 20
+            rgb[offset + 2] = 20
+        }
+    }
+    let out = Vec.filled<f64>(7, 0.0)
+    let code = quadrant_report(rgb.view_of(), 10, 10, mut out)
+    assert code == 0
+    assert out[0] < 0.2
+    assert out[4] < 0.9
+}
+
+test "rejects mismatched dimensions and small buffers" {
+    let out = Vec.filled<f64>(7, 0.0)
+    let rgb = Vec.filled<u8>(300, 90)
+    assert quadrant_report(rgb.view_of(), 0, 10, mut out) == -2
+    assert quadrant_report(rgb.view_of(), 10, 20, mut out) == -2
+    let small = Vec.filled<f64>(2, 0.0)
+    assert quadrant_report(rgb.view_of(), 10, 10, mut small) == -1
+}

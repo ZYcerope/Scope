@@ -112,15 +112,7 @@ async def create_observation(
         )
 
     fingerprint = create_fingerprint(content, fingerprint_key)
-    advanced_metrics: dict[str, float | str] = {
-        "gradient_p95": inspection.gradient_p95,
-        "tenengrad_mean": inspection.tenengrad_mean,
-        "saturation_mean": inspection.saturation_mean,
-        "local_contrast": inspection.local_contrast,
-        "exposure_balance": inspection.exposure_balance,
-        "dynamic_range": inspection.dynamic_range,
-        "cv_engine": inspection.cv_engine,
-    }
+    advanced_metrics: dict[str, float | int | str] = dict(inspection.advanced_metrics)
     record = await ObservationRepository(session).create(
         subject_id=principal.subject,
         request_id=request.state.request_id,

@@ -1,0 +1,158 @@
+namespace scope_blood.tone
+
+// Specialist tone-statistics kernel for Scope's computer-vision pipeline.
+// Input: packed RGB8 pixels (three bytes per pixel).
+// Output: ten f64 values written to `out`:
+//   [0] mean luminance (0..255)
+//   [1] standard deviation of luminance
+//   [2] skewness of the luminance histogram
+//   [3] kurtosis of the luminance histogram
+//   [4] minimum luminance (0..255)
+//   [5] maximum luminance (0..255)
+//   [6] tenth percentile luminance (0..1)
+//   [7] twenty-fifth percentile luminance (0..1)
+//   [8] seventy-fifth percentile luminance (0..1)
+//   [9] ninetieth percentile luminance (0..1)
+// Return codes: 0 success, -1 output buffer too small, -2 invalid RGB input.
+@export("scope_blood_tone_report")
+pub fn tone_report(rgb: [u8], mut out: [f64]) -> i32 {
+    if out.len() < 10 {
+        return -1
+    }
+    if rgb.len() == 0 || rgb.len() % 3 != 0 {
+        return -2
+    }
+
+    let counts = Vec.filled<u64>(256, 0)
+    let pixel_count = rgb.len() / 3
+    for i in 0..pixel_count {
+        let r = rgb[i * 3].to_f64()
+        let g = rgb[i * 3 + 1].to_f64()
+        let b = rgb[i * 3 + 2].to_f64()
+        let lum = (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.5).to_u64()
+        counts[lum] = counts[lum] + 1
+    }
+
+    let total = pixel_count.to_f64()
+    let sum: f64 = 0.0
+    let minimum: u64 = 255
+    let maximum: u64 = 0
+    for i in 0..256 {
+        let bin = counts[i]
+        if bin > 0 {
+            sum += i.to_f64() * bin.to_f64()
+            if i < minimum {
+                minimum = i
+            }
+            if i > maximum {
+                maximum = i
+            }
+        }
+    }
+    let mean = sum / total
+
+    let sum2: f64 = 0.0
+    let sum3: f64 = 0.0
+    let sum4: f64 = 0.0
+    for i in 0..256 {
+        let bin = counts[i]
+        if bin > 0 {
+            let delta = i.to_f64() - mean
+            let weight = bin.to_f64() / total
+            let d2 = delta * delta
+            sum2 += d2 * weight
+            sum3 += d2 * delta * weight
+            sum4 += d2 * d2 * weight
+        }
+    }
+    let variance = sum2
+    let deviation = variance.sqrt()
+    let skewness: f64 = 0.0
+    let kurtosis: f64 = 0.0
+    if deviation > 0.0 {
+        let normalized = deviation * deviation * deviation
+        skewness = sum3 / normalized
+        let fourth = deviation * deviation * deviation * deviation
+        kurtosis = sum4 / fourth - 3.0
+    }
+
+    let target10 = (pixel_count * 10 + 99) / 100
+    let target25 = (pixel_count * 25 + 99) / 100
+    let target75 = (pixel_count * 75 + 99) / 100
+    let target90 = (pixel_count * 90 + 99) / 100
+    let p10: u64 = 0
+    let p25: u64 = 0
+    let p75: u64 = 255
+    let p90: u64 = 255
+    let found10 = false
+    let found25 = false
+    let found75 = false
+    let found90 = false
+    let cumulative: u64 = 0
+    for i in 0..256 {
+        cumulative += counts[i]
+        if found10 == false && cumulative >= target10 {
+            p10 = i
+            found10 = true
+        }
+        if found25 == false && cumulative >= target25 {
+            p25 = i
+            found25 = true
+        }
+        if found75 == false && cumulative >= target75 {
+            p75 = i
+            found75 = true
+        }
+        if found90 == false && cumulative >= target90 {
+            p90 = i
+            found90 = true
+        }
+    }
+
+    out[0] = mean
+    out[1] = deviation
+    out[2] = skewness
+    out[3] = kurtosis
+    out[4] = minimum.to_f64()
+    out[5] = maximum.to_f64()
+    out[6] = p10.to_f64() / 255.0
+    out[7] = p25.to_f64() / 255.0
+    out[8] = p75.to_f64() / 255.0
+    out[9] = p90.to_f64() / 255.0
+    0
+}
+
+test "uniform mid gray tone report is symmetric" {
+    let rgb = Vec.filled<u8>(300, 128)
+    let out = Vec.filled<f64>(10, 0.0)
+    let code = tone_report(rgb.view_of(), mut out)
+    assert code == 0
+    assert out[0] > 126.0 && out[0] < 130.0
+    assert out[1] < 1.0
+    assert out[2] == 0.0
+    assert out[3] == 0.0
+    assert out[6] > 0.49 && out[8] > 0.49
+}
+
+test "half split has wide deviation and zero skew" {
+    let rgb = Vec.filled<u8>(300, 0)
+    for i in 150..300 {
+        rgb[i] = 255
+    }
+    let out = Vec.filled<f64>(10, 0.0)
+    let code = tone_report(rgb.view_of(), mut out)
+    assert code == 0
+    assert out[1] > 120.0
+    assert out[2] > -0.01 && out[2] < 0.01
+    assert out[3] < -1.9
+}
+
+test "rejects incomplete rgb input and small buffers" {
+    let out = Vec.filled<f64>(10, 0.0)
+    let rgb = Vec.filled<u8>(4, 10)
+    assert tone_report(rgb.view_of(), mut out) == -2
+    let empty = Vec.filled<u8>(0, 0)
+    assert tone_report(empty.view_of(), mut out) == -2
+    let small = Vec.filled<f64>(3, 0.0)
+    assert tone_report(rgb.view_of(), mut small) == -1
+}

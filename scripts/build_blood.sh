@@ -18,7 +18,7 @@ fi
 cd "$root/blood"
 "$blood_bin" check
 "$blood_bin" test --engine vm
-"$blood_bin" build scope_blood.exposure.exposure_report \
+"$blood_bin" build scope_blood \
     --emit cdylib \
     --emit-header exposure.h \
     -o "$root/blood/libscope_blood.so"

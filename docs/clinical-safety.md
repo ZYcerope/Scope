@@ -1,6 +1,6 @@
 # Clinical safety and intended use
 
-## Intended use in 0.1.5-alpha
+## Intended use in 0.1.6-zeta
 
 Scope is a research-stage technical backend. It accepts an image for integrity and computer-vision capture-quality checks, records observation metadata, and supports a site-specific technical timeline.
 

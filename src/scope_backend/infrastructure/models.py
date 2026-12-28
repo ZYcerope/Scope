@@ -42,8 +42,8 @@ class ObservationRecord(Base):
     quality_signals: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     quality_gate: Mapped[str] = mapped_column(String(32), nullable=False)
     perceptual_hash: Mapped[str] = mapped_column(String(16), nullable=False, default="")
-    analysis_version: Mapped[str] = mapped_column(String(16), nullable=False, default="cv-1")
-    advanced_metrics: Mapped[dict[str, float | str]] = mapped_column(
+    analysis_version: Mapped[str] = mapped_column(String(16), nullable=False, default="cv-2")
+    advanced_metrics: Mapped[dict[str, float | int | str]] = mapped_column(
         JSON, nullable=False, default=dict
     )
     consent_version: Mapped[str] = mapped_column(String(64), nullable=False)

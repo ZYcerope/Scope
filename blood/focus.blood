@@ -1,0 +1,133 @@
+namespace scope_blood.focus
+
+fn luminance_at(rgb: [u8], pixel_index: u64) -> f64 {
+    let offset = pixel_index * 3
+    let r = rgb[offset].to_f64()
+    let g = rgb[offset + 1].to_f64()
+    let b = rgb[offset + 2].to_f64()
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+// Specialist focus kernel for Scope's computer-vision pipeline.
+// Input: packed RGB8 pixels with explicit width and height.
+// Output: six f64 values written to `out`:
+//   [0] mean Sobel gradient magnitude
+//   [1] mean squared gradient magnitude (Tenengrad)
+//   [2] variance of the four-neighbour Laplacian
+//   [3] fraction of interior pixels with gradient magnitude at least 32
+//   [4] fraction of interior pixels with gradient magnitude at least 64
+//   [5] mean absolute Laplacian response
+// Return codes: 0 success, -1 output buffer too small, -2 invalid dimensions.
+@export("scope_blood_focus_report")
+pub fn focus_report(rgb: [u8], width: u32, height: u32, mut out: [f64]) -> i32 {
+    if out.len() < 6 {
+        return -1
+    }
+    if width < 3 || height < 3 {
+        return -2
+    }
+    let expected = width.to_u64() * height.to_u64() * 3
+    if expected != rgb.len() {
+        return -2
+    }
+
+    let stride = width.to_u64()
+    let gradient_sum: f64 = 0.0
+    let gradient_squares: f64 = 0.0
+    let laplacian_count: u64 = 0
+    let laplacian_mean: f64 = 0.0
+    let laplacian_squares: f64 = 0.0
+    let laplacian_abs: f64 = 0.0
+    let edges32: u64 = 0
+    let edges64: u64 = 0
+    for y in 1..height - 1 {
+        let top = (y.to_u64() - 1) * stride
+        let middle = y.to_u64() * stride
+        let bottom = (y.to_u64() + 1) * stride
+        for x in 1..width - 1 {
+            let column = x.to_u64()
+            let top_left = luminance_at(rgb, top + column - 1)
+            let top_center = luminance_at(rgb, top + column)
+            let top_right = luminance_at(rgb, top + column + 1)
+            let middle_left = luminance_at(rgb, middle + column - 1)
+            let middle_center = luminance_at(rgb, middle + column)
+            let middle_right = luminance_at(rgb, middle + column + 1)
+            let bottom_left = luminance_at(rgb, bottom + column - 1)
+            let bottom_center = luminance_at(rgb, bottom + column)
+            let bottom_right = luminance_at(rgb, bottom + column + 1)
+
+            let gx = -top_left - 2.0 * middle_left - bottom_left
+                + top_right + 2.0 * middle_right + bottom_right
+            let gy = -top_left - 2.0 * top_center - top_right
+                + bottom_left + 2.0 * bottom_center + bottom_right
+            let magnitude = (gx * gx + gy * gy).sqrt()
+            gradient_sum += magnitude
+            gradient_squares += magnitude * magnitude
+            if magnitude >= 32.0 {
+                edges32 += 1
+            }
+            if magnitude >= 64.0 {
+                edges64 += 1
+            }
+
+            let laplacian = top_center + bottom_center + middle_left + middle_right
+                - 4.0 * middle_center
+            laplacian_count += 1
+            let delta = laplacian - laplacian_mean
+            laplacian_mean += delta / laplacian_count.to_f64()
+            laplacian_squares += delta * (laplacian - laplacian_mean)
+            let absolute = if laplacian < 0.0 { 0.0 - laplacian } else { laplacian }
+            laplacian_abs += absolute
+        }
+    }
+
+    let count = laplacian_count.to_f64()
+    out[0] = gradient_sum / count
+    out[1] = gradient_squares / count
+    let laplacian_variance = laplacian_squares / count
+    out[2] = if laplacian_variance > 0.0 { laplacian_variance } else { 0.0 }
+    out[3] = edges32.to_f64() / count
+    out[4] = edges64.to_f64() / count
+    out[5] = laplacian_abs / count
+    0
+}
+
+test "uniform image has no gradient or focus energy" {
+    let rgb = Vec.filled<u8>(12 * 12 * 3, 100)
+    let out = Vec.filled<f64>(6, 0.0)
+    let code = focus_report(rgb.view_of(), 12, 12, mut out)
+    assert code == 0
+    assert out[0] == 0.0
+    assert out[2] == 0.0
+    assert out[3] == 0.0
+    assert out[5] == 0.0
+}
+
+test "vertical step produces gradient and laplacian energy" {
+    let rgb = Vec.filled<u8>(16 * 16 * 3, 0)
+    for y in 0..16 {
+        for x in 8..16 {
+            let offset = (y * 16 + x) * 3
+            rgb[offset] = 255
+            rgb[offset + 1] = 255
+            rgb[offset + 2] = 255
+        }
+    }
+    let out = Vec.filled<f64>(6, 0.0)
+    let code = focus_report(rgb.view_of(), 16, 16, mut out)
+    assert code == 0
+    assert out[0] > 10.0
+    assert out[1] > 100.0
+    assert out[2] > 100.0
+    assert out[3] > 0.0
+}
+
+test "rejects mismatched dimensions and small buffers" {
+    let out = Vec.filled<f64>(6, 0.0)
+    let rgb = Vec.filled<u8>(27, 90)
+    assert focus_report(rgb.view_of(), 2, 2, mut out) == -2
+    assert focus_report(rgb.view_of(), 4, 4, mut out) == -2
+    let small = Vec.filled<f64>(2, 0.0)
+    let valid = Vec.filled<u8>(27, 90)
+    assert focus_report(valid.view_of(), 3, 3, mut small) == -1
+}

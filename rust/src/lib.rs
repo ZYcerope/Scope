@@ -1,4 +1,14 @@
+#![allow(dead_code)]
+
+mod color;
+mod descriptor;
+mod edges;
+mod filter;
+mod image;
+mod pipeline;
+mod quality;
 mod stats;
+mod texture;
 mod vision;
 
 use pyo3::exceptions::PyValueError;
@@ -6,6 +16,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyTuple};
 use rayon::prelude::*;
 
+use crate::descriptor::dhash::dhash_from_rgb;
+use crate::descriptor::hamming::hex_hamming_distance;
+use crate::pipeline::compute_extended_metrics;
 use crate::stats::Moments;
 use crate::vision::compute_vision_metrics;
 
@@ -43,15 +56,37 @@ fn calculate_luminance_statistics(pixels: &[u8]) -> (f64, f64) {
     moments.finish()
 }
 
-#[pyfunction]
-fn luminance_statistics(py: Python<'_>, pixels: &Bound<'_, PyBytes>) -> PyResult<(f64, f64)> {
-    let input = pixels.as_bytes();
+fn validate_rgb(input: &[u8]) -> PyResult<()> {
     if input.is_empty() || input.len() % 3 != 0 {
         return Err(PyValueError::new_err(
             "RGB input must contain complete, non-empty pixel triplets.",
         ));
     }
+    Ok(())
+}
 
+fn validate_dimensions(input_len: usize, width: u32, height: u32) -> PyResult<(usize, usize)> {
+    if width == 0 || height == 0 {
+        return Err(PyValueError::new_err(
+            "Image width and height must be positive.",
+        ));
+    }
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixel_count| pixel_count.checked_mul(3))
+        .ok_or_else(|| PyValueError::new_err("Image dimensions overflow the RGB buffer size."))?;
+    if input_len != expected {
+        return Err(PyValueError::new_err(
+            "RGB input length must equal width * height * 3.",
+        ));
+    }
+    Ok((width as usize, height as usize))
+}
+
+#[pyfunction]
+fn luminance_statistics(py: Python<'_>, pixels: &Bound<'_, PyBytes>) -> PyResult<(f64, f64)> {
+    let input = pixels.as_bytes();
+    validate_rgb(input)?;
     let owned = input.to_vec();
     Ok(py.detach(move || calculate_luminance_statistics(&owned)))
 }
@@ -64,32 +99,56 @@ fn vision_metrics(
     height: u32,
 ) -> PyResult<Py<PyTuple>> {
     let input = pixels.as_bytes();
-    if width == 0 || height == 0 {
-        return Err(PyValueError::new_err(
-            "Image width and height must be positive.",
-        ));
-    }
-    let expected = (width as usize)
-        .checked_mul(height as usize)
-        .and_then(|pixel_count| pixel_count.checked_mul(3))
-        .ok_or_else(|| PyValueError::new_err("Image dimensions overflow the RGB buffer size."))?;
-    if input.len() != expected {
-        return Err(PyValueError::new_err(
-            "RGB input length must equal width * height * 3.",
-        ));
-    }
-
+    validate_rgb(input)?;
+    let (width, height) = validate_dimensions(input.len(), width, height)?;
     let owned = input.to_vec();
-    let values = py
-        .detach(move || compute_vision_metrics(&owned, width as usize, height as usize).as_tuple());
+    let values = py.detach(move || compute_vision_metrics(&owned, width, height).as_tuple());
     let tuple = PyTuple::new(py, values)?;
     Ok(tuple.unbind())
+}
+
+#[pyfunction]
+fn extended_metrics(
+    py: Python<'_>,
+    pixels: &Bound<'_, PyBytes>,
+    width: u32,
+    height: u32,
+) -> PyResult<(Vec<f64>, String, String)> {
+    let input = pixels.as_bytes();
+    validate_rgb(input)?;
+    let (width, height) = validate_dimensions(input.len(), width, height)?;
+    let owned = input.to_vec();
+    let metrics = py.detach(move || compute_extended_metrics(&owned, width, height));
+    Ok((metrics.as_tuple().to_vec(), metrics.dhash, metrics.ahash))
+}
+
+#[pyfunction]
+fn perceptual_hash(
+    py: Python<'_>,
+    pixels: &Bound<'_, PyBytes>,
+    width: u32,
+    height: u32,
+) -> PyResult<String> {
+    let input = pixels.as_bytes();
+    validate_rgb(input)?;
+    let (width, height) = validate_dimensions(input.len(), width, height)?;
+    let owned = input.to_vec();
+    Ok(py.detach(move || dhash_from_rgb(&owned, width, height)))
+}
+
+#[pyfunction]
+fn hamming_distance(first: &str, second: &str) -> PyResult<u32> {
+    hex_hamming_distance(first, second)
+        .ok_or_else(|| PyValueError::new_err("Perceptual hashes must contain 16 hex digits."))
 }
 
 #[pymodule]
 fn scope_compute(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(luminance_statistics, module)?)?;
     module.add_function(wrap_pyfunction!(vision_metrics, module)?)?;
+    module.add_function(wrap_pyfunction!(extended_metrics, module)?)?;
+    module.add_function(wrap_pyfunction!(perceptual_hash, module)?)?;
+    module.add_function(wrap_pyfunction!(hamming_distance, module)?)?;
     Ok(())
 }
 

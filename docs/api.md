@@ -1,6 +1,6 @@
 # API guide
 
-The API prefix is `/v1`. Scope 0.1.5-alpha exposes backend endpoints only and serves no user interface.
+The API prefix is `/v1`. Scope 0.1.6-zeta exposes backend endpoints only and serves no user interface.
 
 ## Authentication
 
@@ -24,13 +24,14 @@ Responses include `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Op
 GET /v1/health/live
 ~~~
 
-Returns process liveness and the active compute engines, for example:
+Returns process liveness, the active compute engines, and the Blood kernel count, for example:
 
 ~~~json
 {
   "status": "ok",
   "native_compute": "rust",
-  "exposure_kernel": "blood"
+  "exposure_kernel": "blood",
+  "blood_kernels": "11"
 }
 ~~~
 
@@ -48,7 +49,7 @@ Runs a database readiness query. It does not prove that future model-serving inf
 GET /v1/capabilities
 ~~~
 
-Reports technical features, active compute engines, rate-limiting state, analysis version, model-registry state, and explicitly disabled diagnosis and treatment capabilities.
+Reports technical features, active compute engines, `native_capabilities`, `blood_kernel_count`, `extended_cv_metrics`, `perceptual_hash_kernel`, rate-limiting state, analysis version, model-registry state, and explicitly disabled diagnosis and treatment capabilities.
 
 ## Create an observation
 
@@ -78,11 +79,13 @@ Metric fields:
 | `highlight_clip_ratio` | Fraction of pixels with luminance above 247 |
 | `quality_score` | Technical capture-quality score, 0–100 |
 | `perceptual_hash` | 16 hexadecimal characters from a 64-bit dHash |
-| `analysis_version` | Current pipeline identifier, `cv-1` |
+| `analysis_version` | Current pipeline identifier, `cv-2` |
 
 Quality signal values: `low_resolution`, `underexposed`, `overexposed`, `low_contrast`, `blurry`, `flat_texture`, `shadow_clipping`, `highlight_clipping`, and `uneven_illumination`. The gate is `basic_checks_passed` when no signal is present and `recapture_recommended` otherwise.
 
 The filename and client MIME header are not trusted. Binary signatures are checked before decoding. Only JPEG, PNG, and WebP are accepted. Animated or multi-frame files, format mismatches, oversized files, and images above the decoded-pixel limit are rejected.
+
+Each observation also stores a document of extended technical measurements: tone shape, histogram summaries, noise estimate, blockiness, corner statistics, LBP and GLCM texture features, hue statistics, and dHash/aHash descriptors. These values are technical capture heuristics only.
 
 Original image bytes are not persisted.
 

@@ -9,12 +9,12 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from scope_backend.compute import (
     blood_engine,
-    exposure_report,
+    extended_metrics,
     native_engine,
+    specialist_report,
     vision_metrics,
 )
 from scope_backend.domain.observation import ANALYSIS_VERSION
-from scope_backend.services.fingerprint import create_perceptual_hash
 from scope_backend.services.quality import QualityAssessment, QualityPolicy
 
 
@@ -46,9 +46,21 @@ class ImageInspection:
     highlight_clip_ratio: float
     dynamic_range: float
     perceptual_hash: str
+    average_hash: str
     analysis_version: str
     cv_engine: str
     assessment: QualityAssessment
+    tone_skewness: float
+    tone_kurtosis: float
+    chromatic_ratio: float
+    noise_sigma: float
+    blockiness: float
+    corner_ratio: float
+    lbp_entropy: float
+    hue_entropy: float
+    flat_block_ratio: float
+    dominant_orientation_bin: int
+    advanced_metrics: dict[str, float | int | str]
 
 
 def _sniff_image_format(content: bytes) -> str | None:
@@ -120,17 +132,9 @@ class ImageInspector:
                         width, height = normalized.size
                         rgb_bytes = normalized.tobytes()
                         metrics = vision_metrics(rgb_bytes, width, height)
-                        exposure = exposure_report(rgb_bytes)
-
-                        grayscale = normalized.convert("L")
-                        try:
-                            small = grayscale.resize((9, 8), Image.Resampling.LANCZOS)
-                            try:
-                                perceptual_hash = create_perceptual_hash(small.tobytes())
-                            finally:
-                                small.close()
-                        finally:
-                            grayscale.close()
+                        specialist = specialist_report(rgb_bytes, width, height)
+                        extended = extended_metrics(rgb_bytes, width, height)
+                        exposure = specialist.exposure
                     finally:
                         normalized.close()
         except ImageInspectionError:
@@ -161,6 +165,29 @@ class ImageInspector:
             minimum_edge=self.minimum_edge,
         )
 
+        advanced: dict[str, float | int | str] = {
+            "gradient_p95": round(metrics.gradient_p95, 3),
+            "tenengrad_mean": round(metrics.tenengrad_mean, 3),
+            "saturation_mean": round(metrics.saturation_mean, 4),
+            "local_contrast": round(metrics.local_contrast, 3),
+            "exposure_balance": round(metrics.exposure_balance, 4),
+            "dynamic_range": round(exposure.dynamic_range, 4),
+            "cv_engine": f"{native_engine()}+{blood_engine()}",
+            "tone_mean": round(specialist.tone.mean, 3),
+            "tone_standard_deviation": round(specialist.tone.stddev, 3),
+            "tone_p10": round(specialist.tone.p10, 4),
+            "tone_p90": round(specialist.tone.p90, 4),
+            "histogram_entropy": round(specialist.histogram.entropy_bits, 4),
+            "histogram_dominant_bin": specialist.histogram.dominant_bin,
+            "focal_gradient_mean": round(specialist.focus.gradient_mean, 3),
+            "focal_strong_edge_density": round(specialist.focus.strong_edge_density, 5),
+            "residual_noise": round(specialist.noise.noise_sigma, 4),
+            "flat_block_ratio": round(specialist.uniformity.flat_block_ratio, 5),
+            "busy_block_ratio": round(specialist.uniformity.busy_block_ratio, 5),
+            "blood_kernels": blood_engine(),
+        }
+        advanced.update(extended.as_mapping())
+
         return ImageInspection(
             width=width,
             height=height,
@@ -183,8 +210,20 @@ class ImageInspector:
             shadow_clip_ratio=round(exposure.shadow_clip_ratio, 5),
             highlight_clip_ratio=round(exposure.highlight_clip_ratio, 5),
             dynamic_range=round(exposure.dynamic_range, 4),
-            perceptual_hash=perceptual_hash,
+            perceptual_hash=extended.dhash,
+            average_hash=extended.ahash,
             analysis_version=ANALYSIS_VERSION,
             cv_engine=f"{native_engine()}+{blood_engine()}",
             assessment=assessment,
+            tone_skewness=round(specialist.tone.skewness, 5),
+            tone_kurtosis=round(specialist.tone.kurtosis, 5),
+            chromatic_ratio=round(specialist.color.chromatic_ratio, 5),
+            noise_sigma=round(specialist.noise.noise_sigma, 4),
+            blockiness=round(extended.blockiness, 5),
+            corner_ratio=round(extended.corner_ratio, 5),
+            lbp_entropy=round(extended.lbp_entropy, 5),
+            hue_entropy=round(extended.hue_entropy, 5),
+            flat_block_ratio=round(specialist.uniformity.flat_block_ratio, 5),
+            dominant_orientation_bin=specialist.orientation.dominant_bin,
+            advanced_metrics=advanced,
         )

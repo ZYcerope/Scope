@@ -2,7 +2,7 @@
 
 ## Scope
 
-Security reports are accepted for the current default branch of Scope 0.1.5-alpha.
+Security reports are accepted for the current default branch of Scope 0.1.6-zeta.
 
 ## Reporting
 
@@ -18,7 +18,7 @@ Include the affected commit, component, impact, and a minimal reproduction that 
 - JWT signature, issuer, audience, role, time-claim, and maximum-lifetime validation with a single permitted algorithm.
 - Subject-scoped record access; foreign-subject records return 404.
 - HMAC-SHA256 image fingerprints with constant-time verification and a dedicated secret.
-- Perceptual dHash metadata restricted to the owning subject, with input validation in the Hamming-distance comparison.
+- Perceptual dHash and aHash metadata restricted to the owning subject, with input validation in the Hamming-distance comparison.
 - No raw-image persistence in the current API.
 - CPU-heavy image processing dispatched through a bounded worker-thread semaphore.
 - Token-bucket rate limiting with bounded key memory, `Retry-After`, and rate-limit response headers.
@@ -28,7 +28,7 @@ Include the affected commit, component, impact, and a minimal reproduction that 
 - Non-root container execution, read-only container filesystem, dropped Linux capabilities, and no-new-privileges.
 - Secrets provided through environment configuration.
 - Model-artifact path confinement, size limits, and streamed digest verification.
-- Blood specialist library loaded through `ctypes` with trap checks, finite-output validation, and a Python fallback. Blood 0.0.25 is upstream pre-alpha software; Scope does not store secrets in it and does not depend on it for correctness.
+- Eleven Blood specialist kernels loaded through `ctypes` with per-kernel trap checks, finite-output validation, bounded output slots, and a Python fallback. Blood 0.0.25 is upstream pre-alpha software; Scope does not store secrets in it and does not depend on it for correctness.
 - CI with read-only repository permissions and no automated commits or bots.
 
 ## Deployment requirements

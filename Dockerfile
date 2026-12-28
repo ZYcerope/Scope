@@ -25,7 +25,7 @@ COPY blood .
 
 RUN curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.sh -o /tmp/blood-install.sh \
     && sh /tmp/blood-install.sh --root /opt/blood --version 0.0.25 \
-    && /opt/blood/bin/blood build scope_blood.exposure.exposure_report \
+    && /opt/blood/bin/blood build scope_blood \
         --emit cdylib --emit-header exposure.h -o /build/libscope_blood.so
 
 WORKDIR /build/python

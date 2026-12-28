@@ -2,7 +2,7 @@
 
 **Scope** adalah backend riset berperforma tinggi untuk pemeriksaan integritas citra kuku, pengukuran kualitas tangkapan berbasis computer vision, dan pencatatan observasi longitudinal. **Scope** is a headless backend only: no user interface, no user experience layer, and no presentation code.
 
-**Release:** 0.1.5-alpha  
+**Release:** 0.1.6-zeta  
 **Maintainer:** ZYcerope (satu-satunya pemilik dan kontributor repositori ini)  
 **Runtime:** Python 3.15 + Rust 1.101 + Blood 0.0.25  
 **Status:** Alpha software untuk alur kerja riset. Ini bukan alat medis dan tidak mendiagnosis penyakit.
@@ -11,72 +11,81 @@
 
 ## Ringkasan singkat
 
-Versi 0.1.5-alpha memperkuat seluruh backend: pipeline computer vision yang lebih kaya, kernel Rust yang lebih cepat dan paralel, kernel spesialis Blood untuk analisis eksposur, sidik jari perseptual untuk mendeteksi kemiripan tangkapan, kebijakan kualitas tangkapan yang eksplisit, pembatasan laju permintaan, pembatasan konkurensi inspeksi, serta pengerasan keamanan dan distribusi. Tidak ada kode antarmuka pengguna di repositori ini.
+Versi 0.1.6-zeta memperbesar seluruh backend: pipeline computer vision Rust dengan 35 metrik dasar dan lanjutan, sebelas kernel spesialis Blood untuk analisis eksposur, tone, warna, histogram, kontras, kuadran, fokus, noise, orientasi, keseragaman blok, dan grid, serta sidik jari perseptual dHash dan aHash dari Rust. Seluruh pekerjaan berat berada di Rust dan Blood; Python mengatur kontrak HTTP, validasi, orkestrasi, dan persistensi. Tidak ada kode antarmuka pengguna di repositori ini.
 
-Seluruh alur kerja berangkat dari satu prinsip: **ukur citra secara teknis, jangan menafsirkan penyakit**. Nilai kecerahan, kontras, ketajaman, kepadatan tepi, warna, entropi, dan rasio klip adalah sinyal kualitas tangkapan. Nilai tersebut tidak boleh diubah menjadi skor penyakit tanpa protokol riset tervalidasi dan tata kelola klinis terpisah.
+Seluruh alur kerja berangkat dari satu prinsip: **ukur citra secara teknis, jangan menafsirkan penyakit**. Nilai kecerahan, kontras, ketajaman, kepadatan tepi, warna, entropi, kebisingan, blokiness, dan rasio klip adalah sinyal kualitas tangkapan. Nilai tersebut tidak boleh diubah menjadi skor penyakit tanpa protokol riset tervalidasi dan tata kelola klinis terpisah.
 
-## Sorotan 0.1.5-alpha
+## Sorotan 0.1.6-zeta
 
-- **Pipeline computer vision di Rust/PyO3** dengan pelepasan GIL, agregasi paralel Rayon, dan buffer byte RGB yang ringkas.
-- **Metrik visual baru:** statistik luminans, gradien Sobel (rata-rata, persentil 95, Tenengrad, kepadatan tepi), varians Laplacian untuk fokus, colorfulness Hasler-Süsstrunk, saturasi, kontras lokal blok 8 × 8, dan keseimbangan eksposur kuadran.
-- **Kernel spesialis Blood** untuk laporan eksposur: rasio klip bayangan, rasio klip sorotan, entropi histogram luminans, median, persentil 5, dan persentil 95. Kernel ini dipanggil melalui C ABI dan memiliki fallback Python.
+- **Rust sebagai mesin utama:** SATU lintasan native untuk metrik dasar dan SATU lintasan native untuk 22 metrik lanjutan, ditambah hash perseptual dan jarak Hamming native.
+- **Metrik lanjutan baru:** skewness dan kurtosis luminans, keseimbangan iluminasi vertikal dan horizontal, estimasi noise Immerkaer, rasio residual tenang dan sibuk, blockiness JPEG, Harris corner response, entropi orientasi, uniform LBP, GLCM (contrast, homogeneity, energy), energi Laplacian, rasio kromatik, entropi hue, dan entropi histogram kasar.
+- **Blood menjadi lebih sering dipakai:** sebelas kernel C ABI terpisah dijalankan pada setiap inspeksi citra, masing-masing dengan validasi trap, validasi keluaran hingga, dan fallback Python per kernel.
+- **Kernel Blood:** `exposure`, `tone`, `color`, `histogram`, `contrast`, `quadrant`, `focus`, `noise`, `orientation`, `uniformity`, dan `grid`. Satu pustaka `libscope_blood.so` mengekspor kesebelas simbol.
 - **Kebijakan kualitas tangkapan** dengan sembilan sinyal teknis dan skor kualitas 0–100.
-- **Sidik jari perseptual dHash 64 bit** untuk membandingkan kemiripan teknis antar tangkapan pada lini masa situs anatomi yang sama.
-- **Migrasi basis data 0003** untuk metrik baru, hash perseptual, versi analisis, dan detail metrik lanjutan.
-- **Pengerasan keamanan:** pemeriksaan tanda tangan format berkas sebelum dekode, validasi versi format terhadap hasil Pillow, batas lama token JWT, header keamanan tambahan, pembatas laju berbasis token bucket, dan semaphore konkurensi inspeksi.
-- **Disiplin rilis:** versi Python, Rust, Blood, README, dan changelog diperbarui bersama. Riwayat Git hanya memuat penulis ZYcerope.
+- **Sidik jari perseptual:** dHash 64 bit dan aHash 64 bit, plus jarak Hamming untuk mendeteksi tangkapan yang hampir sama pada lini masa situs anatomi.
+- **Analisis versi `cv-2`** dengan dokumen `advanced_metrics` lengkap pada setiap observasi.
+- **Pengerasan keamanan:** pemeriksaan tanda tangan format berkas sebelum dekode, validasi versi format terhadap hasil Pillow, batas lama token JWT, header keamanan tambahan, pembatas laju token bucket, dan semaphore konkurensi inspeksi.
+- **Disiplin rilis:** versi Python, Rust, Blood, README, dan changelog diperbarui bersama. Riwayat Git hanya memuat penulis ZYcerope dan seluruh rilis berada langsung di `main`.
 
 ## Prinsip bahasa dan pembagian peran
 
-Scope membagi tanggung jawab menurut kekuatan setiap bahasa. Komposisi ditargetkan sekitar setengah Python, sisanya Rust dan Blood sesuai kebutuhan komputasi.
+Scope membagi tanggung jawab menurut kekuatan setiap bahasa. Komputasi citra, statistik, tekstur, dan descriptor berada di Rust; kernel spesialis eksposur dan tone berada di Blood; Python memegang kontrak, validasi, orkestrasi, domain, dan persistensi.
 
 | Bahasa | Peran utama | Contoh modul |
 |---|---|---|
 | Python 3.15 | Kontrak HTTP, validasi, orkestrasi, domain, persistensi, autentikasi, kebijakan kualitas, adaptor native | `src/scope_backend/` |
-| Rust 1.101 | Komputasi numerik padat: luminans, Sobel, Laplacian, colorfulness, kontras lokal, keseimbangan eksposur | `rust/src/lib.rs`, `rust/src/vision.rs`, `rust/src/stats.rs` |
-| Blood 0.0.25 | Fungsi spesialis yang sempit: profil eksposur dan entropi histogram luminans melalui pustaka dinamis C ABI | `blood/exposure.blood` |
+| Rust 1.101 | Statistik, bidang luminans, integral image, resize, filter, warna, tekstur, tepi, descriptor, kualitas, pipeline lanjutan | `rust/src/` |
+| Blood 0.0.25 | Sebelas kernel spesialis sempit melalui pustaka dinamis C ABI | `blood/*.blood` |
 
-Keputusan integrasi Blood diambil dengan hati-hati. Blood 0.0.25 adalah rilis pra-alpha dari proyek `anomalyco/blood` dengan kompatibilitas yang belum stabil. Scope memperlakukan Blood sebagai **kernel terisolasi dan opsional**: pustaka dimuat secara defensif melalui `ctypes`, setiap kegagalan atau trap jatuh kembali ke implementasi Python, dan kebenaran layanan tidak bergantung pada Blood. Pustaka Blood dibangun di dalam image Docker produksi dan juga dapat dibangun secara lokal.
+Keputusan integrasi Blood diambil dengan hati-hati. Blood 0.0.25 adalah rilis pra-alpha dari proyek `anomalyco/blood`. Scope memperlakukan Blood sebagai **kernel terisolasi dan opsional**: pustaka dimuat secara defensif melalui `ctypes`, setiap kegagalan atau trap jatuh kembali ke implementasi Python, dan kebenaran layanan tidak bergantung pada Blood. Pustaka Blood dibangun di dalam image Docker produksi dan juga dapat dibangun secara lokal.
 
 ## Struktur repositori
 
 ~~~text
 blood/
-  package.blood            manifes paket Blood
-  exposure.blood           kernel eksposur @export dan uji bawaan
+  package.blood            manifes paket Blood dengan sebelas simbol FFI
+  exposure.blood           kernel eksposur
+  tone.blood               kernel statistik tone
+  color.blood              kernel warna dan colorfulness
+  histogram.blood          kernel histogram 32 bin
+  contrast.blood           kernel kontras dan klip per kanal
+  quadrant.blood           kernel keseimbangan iluminasi
+  focus.blood              kernel fokus dan gradien
+  noise.blood              kernel noise lokal
+  orientation.blood        kernel histogram orientasi gradien
+  uniformity.blood         kernel keseragaman blok 8x8
+  grid.blood               kernel grid luminans 4x4
   README.md                kontrak kernel dan cara membangun
 rust/
-  Cargo.toml               crate scope-compute 0.1.5-alpha
-  src/lib.rs               binding PyO3 dan statistik luminans
-  src/stats.rs             momen daring yang stabil secara numerik
-  src/vision.rs            kernel computer vision paralel
+  Cargo.toml               crate scope-compute 0.1.6-zeta
+  src/
+    lib.rs                 binding PyO3 dan validasi buffer
+    stats.rs               momen daring yang stabil
+    stats/                 histogram, kuantil, korelasi
+    image.rs               tipe bidang luminans, integral image, resize
+    filter.rs              kernel 3x3, Sobel, Laplacian, blur, median
+    color.rs               konversi warna, kanal lawan, Hasler-Susstrunk
+    texture.rs             LBP, GLCM, entropi
+    edges.rs               orientasi gradien, Harris corner
+    descriptor.rs          dHash, aHash, Hamming
+    quality.rs             noise, blockiness, eksposur
+    pipeline.rs            metrik lanjutan gabungan
+    vision.rs              kernel computer vision dasar
 src/
   scope_compute.pyi        deklarasi tipe untuk ekstensi native
   scope_backend/
-    api/
-      router.py            perakitan router API
-      schemas.py           kontrak respons Pydantic
-      routes/              health, capabilities, observations
+    api/                   router, skema, rute health/capabilities/observations
     compute/
       native.py            adaptor Rust dan fallback Python
-      blood.py             adaptor Blood melalui ctypes dan fallback Python
-    core/
-      auth.py              verifikasi JWT dan peran
-      observability.py     log JSON terstruktur
-      rate_limit.py        token bucket asinkron berbatas memori
-    domain/
-      observation.py       situs kuku, sinyal kualitas, gerbang kualitas
-    infrastructure/
-      database.py          mesin asinkron dan siklus hidup pool
-      models.py            catatan SQLAlchemy
-      repositories.py      transaksi observasi dan audit
-    ml/
-      registry.py          registri model fail-closed
-      inference.py         penjaga inferensi yang belum tersedia
-    services/
-      image_inspection.py  orkestrasi pipeline citra
-      quality.py           kebijakan kualitas tangkapan
-      fingerprint.py       HMAC-SHA256 dan dHash perseptual
+      fallback.py          fallback Python untuk metrik lanjutan
+      blood.py             adaptor sebelas kernel Blood melalui ctypes
+      blood_kernels.py     tipe hasil kernel Blood
+      blood_fallback.py    fallback Python untuk sebelas kernel Blood
+    core/                  auth, observability, rate_limit
+    domain/                situs kuku, sinyal kualitas, gate, versi analisis
+    infrastructure/        database, model, repositori
+    ml/                    registri model fail-closed
+    services/              image_inspection, quality, fingerprint
     config.py              pengaturan berbasis lingkungan
     main.py                aplikasi FastAPI dan middleware keamanan
 migrations/versions/       riwayat skema basis data
@@ -92,18 +101,12 @@ models/                    batas registri model, tanpa bobot model
 2. Tanda tangan biner berkas diperiksa: JPEG, PNG, atau WebP. Berkas lain ditolak sebelum dekode.
 3. Pillow memvalidasi format sebenarnya, jumlah frame, dimensi, jumlah piksel, dan keterbacaan. Format hasil Pillow harus sama dengan tanda tangan biner.
 4. Orientasi EXIF dinormalisasi di memori. Thumbnail dibatasi oleh `SCOPE_VISION_ANALYSIS_MAX_EDGE` (bawaan 1024 piksel) dengan filter Lanczos.
-5. Buffer RGB ringkas dikirim ke Rust. Kernel menghitung dalam satu lintasan logis:
-   - rata-rata dan varians luminans Rec. 709;
-   - gradien Sobel: rata-rata magnitudo, persentil 95 dari histogram 1024 ember, Tenengrad, kepadatan tepi, serta rata-rata gradien horizontal dan vertikal;
-   - varians Laplacian untuk indikasi fokus atau kekaburan;
-   - colorfulness Hasler-Süsstrunk dan rata-rata saturasi HSV;
-   - kontras lokal dari deviasi standar rata-rata blok 8 × 8;
-   - keseimbangan eksposur dari perbedaan rata-rata empat kuadran.
-6. Buffer RGB yang sama dikirim ke kernel Blood untuk histogram luminans 256 ember, entropi Shannon, rasio klip, median, persentil 5, dan persentil 95.
-7. Gambar skala abu-abu 9 × 8 dibuat untuk hash perseptual dHash 64 bit.
-8. Kebijakan kualitas menilai sinyal: resolusi rendah, kurang cahaya, terlalu terang, kontras rendah, kabur, tekstur datar, klip bayangan, klip sorotan, dan pencahayaan tidak merata. Skor 0–100 dan gerbang kualitas disimpan.
+5. Buffer RGB ringkas dikirim ke Rust. Kernel dasar menghitung luminans, gradien Sobel, persentil gradien, Tenengrad, Laplacian, colorfulness, saturasi, kontras lokal, dan keseimbangan eksposur.
+6. Kernel Rust lanjutan menghitung skewness, kurtosis, noise, blockiness, Harris corner, entropi orientasi, LBP, GLCM, energi Laplacian, statistik hue, entropi kasar, dHash, dan aHash.
+7. Buffer RGB yang sama dikirim ke sebelas kernel Blood: eksposur, tone, warna, histogram, kontras per kanal, kuadran, fokus, noise, orientasi, keseragaman blok, dan grid.
+8. Kebijakan kualitas menilai sembilan sinyal teknis, lalu menyimpan skor 0–100 dan gerbang kualitas.
 9. Sidik jari HMAC-SHA256 dihitung dari byte asli. Byte gambar tidak disimpan.
-10. Metadata observasi, metrik lanjutan, dan peristiwa audit disimpan bersama dalam satu transaksi.
+10. Metadata observasi, dokumen `advanced_metrics`, dan peristiwa audit disimpan bersama dalam satu transaksi.
 
 Semua pekerjaan Pillow dan native dijalankan di thread pool melalui semaphore konkurensi agar event loop asinkron tidak terblokir dan beban CPU tetap terbatas.
 
@@ -136,7 +139,7 @@ Detail lengkap ada di [SECURITY.md](SECURITY.md).
 
 ## Batas klinis dan privasi
 
-Layanan ini melaporkan properti teknis citra saja. Kecerahan, kontras, ketajaman, entropi, colorfulness, dan kepadatan tepi adalah heuristik kualitas tangkapan, bukan fitur penyakit atau bukti klinis.
+Layanan ini melaporkan properti teknis citra saja. Kecerahan, kontras, ketajaman, entropi, colorfulness, kebisingan, blockiness, dan kepadatan tepi adalah heuristik kualitas tangkapan, bukan fitur penyakit atau bukti klinis.
 
 Tidak ada model terlatih yang disertakan atau diaktifkan. Registri model memeriksa manifes, mengurung jalur artefak, memverifikasi digest SHA-256 secara bertahap, dan memblokir inferensi yang belum disetujui. Hash artefak adalah kontrol integritas, bukan persetujuan klinis.
 
@@ -185,7 +188,7 @@ cargo build --manifest-path rust/Cargo.toml --release
 python scripts/install_native.py
 ~~~
 
-Bangun kernel Blood (memerlukan `blood` dan `clang` di `PATH`):
+Bangun sebelas kernel Blood (memerlukan `blood` dan `clang` di `PATH`):
 
 ~~~bash
 sh scripts/build_blood.sh
@@ -207,7 +210,7 @@ Dockerfile multi-tahap membangun ekstensi Rust dan pustaka Blood di tahap builde
 docker compose up --build
 ~~~
 
-Image produksi membutuhkan CPU x86-64 dengan AVX2 dan BMI2 untuk pustaka Blood hasil kompilasi bawaan, sesuai persyaratan Blood 0.0.25. Jika CPU target lebih lama, bangun Blood dengan `BLOOD_CPU=generic` pada tahap builder.
+Image produksi membutuhkan CPU x86-64 dengan AVX2 dan BMI2 untuk pustaka Blood hasil kompilasi bawaan, sesuai persyaratan Blood 0.0.25. Jika CPU target lebih lambat, bangun Blood dengan `BLOOD_CPU=generic` pada tahap builder.
 
 ## Permukaan API
 
@@ -215,15 +218,15 @@ Awalan API adalah `/v1`.
 
 | Metode | Titik akhir | Deskripsi |
 |---|---|---|
-| GET | `/v1/health/live` | Liveness proses dan nama mesin komputasi aktif |
+| GET | `/v1/health/live` | Liveness proses, mesin komputasi aktif, dan jumlah kernel Blood |
 | GET | `/v1/health/ready` | Kesiapan basis data |
-| GET | `/v1/capabilities` | Kapabilitas teknis, mesin komputasi, kernel eksposur, dan status model |
+| GET | `/v1/capabilities` | Kapabilitas teknis, mesin komputasi, jumlah kernel Blood, dan status model |
 | POST | `/v1/observations` | Validasi, analisis computer vision, dan simpan metadata observasi |
 | GET | `/v1/observations` | Daftar catatan milik subjek terautentikasi |
 | GET | `/v1/observations/timeline` | Lini masa teknis per situs anatomi dengan delta dan jarak perseptual |
 | GET | `/v1/observations/{id}` | Baca satu observasi milik subjek |
 
-Respons observasi mencakup metrik dasar dan metrik computer vision: `brightness_mean`, `contrast_stddev`, `edge_strength_mean`, `sharpness_laplacian`, `edge_density`, `colorfulness`, `luminance_entropy`, `shadow_clip_ratio`, `highlight_clip_ratio`, `quality_score`, `perceptual_hash`, `analysis_version`, `quality_signals`, dan `quality_gate`.
+Respons observasi mencakup metrik dasar dan computer vision: `brightness_mean`, `contrast_stddev`, `edge_strength_mean`, `sharpness_laplacian`, `edge_density`, `colorfulness`, `luminance_entropy`, `shadow_clip_ratio`, `highlight_clip_ratio`, `quality_score`, `perceptual_hash`, `analysis_version`, `quality_signals`, dan `quality_gate`. Metrik lanjutan tersimpan pada dokumen `advanced_metrics`.
 
 Lihat [API Guide](docs/api.md), [Architecture](docs/architecture.md), dan [Development Guide](docs/development.md).
 
@@ -236,11 +239,22 @@ pytest
 cargo fmt --manifest-path rust/Cargo.toml -- --check
 cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
 cargo test --manifest-path rust/Cargo.toml --release
-cd blood && blood check && blood test --engine vm
+cd blood && blood check && blood test --engine vm && blood build scope_blood --emit cdylib --emit-header exposure.h -o libscope_blood.so
 alembic upgrade head
 ~~~
 
 Perintah lengkap tersedia melalui `make verify`. Semua kode baru harus mempertahankan batas klinis, tidak menyimpan gambar asli, dan tidak menambah komentar kode sebaris; kontrak perilaku ditulis di dokumentasi.
+
+## Riwayat rilis
+
+- `0.1.6-zeta` - 2026-12-28: metrik lanjutan Rust, sebelas kernel Blood, dHash dan aHash native, analisis `cv-2`.
+- `0.1.5-alpha` - 2026-12-28: pipeline computer vision Rust, kernel eksposur Blood pertama, kualitas tangkapan, rate limiter.
+- `0.1.4-beta` - 2026-12-28: Rust compute, GIL dilepas, offload threadpool, pool PostgreSQL.
+- `0.1.3-beta` - 2026-12-27: fondasi backend berlapis Python/Rust, observasi, JWT, migrasi.
+- `0.1.2` - 2026-12-26: aplikasi FastAPI, catatan observasi, statistik luminans pertama.
+- `0.1.1` - 2026-12-25: awal proyek backend riset Scope dan batas keselamatan klinis.
+
+Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Kebijakan pemeliharaan
 
@@ -250,5 +264,7 @@ Scope dipelihara oleh ZYcerope sendiri pada tahap ini. Permintaan tarik dari lua
 
 - Proyek bahasa Blood, rilis 0.0.25: [anomalyco/blood](https://github.com/anomalyco/blood)
 - Hasler, D. dan Süsstrunk, S. (2003), *Measuring Colourfulness in Natural Images*, Human Vision and Electronic Imaging.
+- Immerkaer, J. (1996), *Fast Noise Variance Estimation*, Computer Vision and Image Understanding.
+- Ojala, T., Pietikäinen, M., dan Mäenpää, T. (2002), *Multiresolution Gray-Scale and Rotation Invariant Texture Classification with Local Binary Patterns*.
 - Dokumentasi PyO3, Rayon, Pillow, FastAPI, dan SQLAlchemy sesuai versi yang dikunci di `pyproject.toml` dan `rust/Cargo.toml`.
 - Referensi klinis dan regulasi ada di [docs/clinical-safety.md](docs/clinical-safety.md).

@@ -2,7 +2,7 @@
 
 ## Design intent
 
-Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, computer-vision orchestration, and native computation. It is a full backend only: there is no frontend, no template rendering, and no user interface code.
+Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, computer-vision orchestration, and native computation. It is a full backend only: there is no frontend, no template rendering, and no user interface code. The current release is `0.1.6-zeta`.
 
 The project does not use microservices. A single deployable API keeps operations manageable while preserving boundaries that can be extracted only when measured workload requires them.
 
@@ -15,12 +15,12 @@ The project does not use microservices. A single deployable API keeps operations
 5. Binary signatures are sniffed before decoding. Only JPEG, PNG, and WebP are accepted, and Pillow must report the same format.
 6. Pillow validates frame count, dimensions, decoded pixel count, and decodability. EXIF orientation is applied in memory.
 7. A bounded thumbnail is produced with Lanczos resampling using `SCOPE_VISION_ANALYSIS_MAX_EDGE`.
-8. The Rust kernel computes luminance statistics, Sobel gradient statistics, Laplacian variance, colorfulness, saturation, local contrast, and exposure balance from a compact RGB byte buffer while the Python GIL is released.
-9. The Blood specialist kernel computes the luminance histogram, entropy, clipping ratios, median, and 5th/95th percentiles from the same buffer. If the library is missing or fails, an equivalent Python fallback runs.
-10. A 9 × 8 grayscale thumbnail produces a 64-bit dHash perceptual fingerprint.
+8. The Rust base kernel computes luminance statistics, Sobel gradient statistics, Laplacian variance, colorfulness, saturation, local contrast, and exposure balance from a compact RGB byte buffer while the Python GIL is released.
+9. The Rust extended kernel computes 22 additional metrics, a dHash, and an aHash from the same buffer while the GIL is released.
+10. Eleven Blood specialist kernels compute exposure, tone, colour, histogram, per-channel contrast, quadrant balance, focus, noise, orientation, block uniformity, and grid summaries. If the library is missing or any kernel fails, an equivalent Python fallback runs per kernel.
 11. The quality policy produces technical signals, a score from 0 to 100, and a gate value.
 12. Original image bytes are fingerprinted with HMAC-SHA256 and discarded after the request.
-13. Observation metadata, advanced metric details, and an audit event are committed together.
+13. Observation metadata, the advanced metric document, and an audit event are committed together.
 
 ## Layers
 
@@ -34,7 +34,7 @@ Owns JWT verification, request IDs, structured application logs, and the token-b
 
 ### Domain
 
-Defines the permitted nail-site vocabulary, quality signal names, quality gate values, and the current analysis version independently of FastAPI and SQLAlchemy.
+Defines the permitted nail-site vocabulary, quality signal names, quality gate values, and the current analysis version (`cv-2`) independently of FastAPI and SQLAlchemy.
 
 ### Services
 
@@ -52,23 +52,31 @@ The model registry checks the configured manifest, confines artifact paths to th
 
 #### Rust
 
-The Rust/PyO3 extension is split into three modules:
+The Rust/PyO3 extension is split into focused modules:
 
 | Module | Responsibility |
 |---|---|
-| `lib.rs` | Python bindings, byte-buffer validation, GIL release, legacy luminance entry point |
-| `stats.rs` | Stable online moments and mergeable aggregation across Rayon workers |
-| `vision.rs` | Luminance plane, Sobel gradients with percentile histogram, Laplacian variance, colorfulness, saturation, local contrast, quadrant exposure balance |
+| `lib.rs` | Python bindings, byte-buffer validation, GIL release, legacy and extended entry points |
+| `stats.rs` | Stable online moments, histograms, quantiles, correlation, regression |
+| `image.rs` | Luminance plane, integral image, bilinear resize, block-mean downsample |
+| `filter.rs` | 3x3 kernels, Sobel gradient summaries, Laplacian, box and Gaussian blur, median filter |
+| `color.rs` | RGB/HSV/YCbCr conversion, sRGB linearisation, contrast ratio, opponent channels, Hasler-Süsstrunk colorfulness |
+| `texture.rs` | Uniform LBP histogram, GLCM features, Shannon entropy |
+| `edges.rs` | Gradient orientation histogram, Harris corner summary |
+| `descriptor.rs` | dHash, aHash, Hamming distance and hex parsing |
+| `quality.rs` | Immerkaer-style noise estimate, JPEG-style blockiness, exposure shape and balance |
+| `pipeline.rs` | Combined extended metric computation and descriptor assembly |
+| `vision.rs` | Base computer-vision kernel and the original 13-value metric tuple |
 
 The RGB buffer is copied once into owned memory before the GIL is released. Rayon parallelises rows for luminance, gradient, Laplacian, and colour passes. Small buffers stay on serial reductions where that avoids scheduling overhead.
 
-The Python fallback implements the same definitions with online variance and no compiled extension. A parity check validates the fallback against the native kernel during verification.
+The Python fallback implements the same definitions with online variance and no compiled extension. Parity checks validate the fallback against the native kernel during verification.
 
 #### Blood
 
-`blood/exposure.blood` exports a narrow C ABI function for exposure analysis. `blood/package.blood` declares the exported symbol in its FFI manifest. The Python adapter in `src/scope_backend/compute/blood.py` loads the shared library from `SCOPE_BLOOD_LIBRARY`, the installed package root, or a local `blood` folder. It registers each calling thread with `blood_thread_enter`, invokes the kernel, checks the return code and trap code, validates finite outputs, and leaves the runtime thread state in `finally`.
+`blood/*.blood` exports eleven narrow C ABI functions. `blood/package.blood` declares every exported symbol in its FFI manifest and the package root builds one shared library. The Python adapter in `src/scope_backend/compute/blood.py` loads the shared library from `SCOPE_BLOOD_LIBRARY`, the installed package root, or a local `blood` folder. It registers each calling thread with `blood_thread_enter`, invokes the requested kernel, checks the return code and trap code, validates finite outputs, and leaves the runtime thread state in `finally`.
 
-Blood 0.0.25 is upstream pre-alpha software. Scope therefore treats it as an optional specialist kernel: any load failure, trap, non-zero code, or non-finite output falls back to the Python implementation. The API never fails only because Blood is unavailable. Capabilities and liveness report `blood` or `python_fallback` so operators can see the active engine.
+Blood 0.0.25 is upstream pre-alpha software. Scope therefore treats Blood as an optional specialist kernel: any load failure, trap, non-zero code, or non-finite output falls back to the Python implementation. The API never fails only because Blood is unavailable. Capabilities and liveness report `blood` or `python_fallback` and the number of active kernels so operators can see the active engine.
 
 ## Data boundaries
 
@@ -76,26 +84,7 @@ Blood 0.0.25 is upstream pre-alpha software. Scope therefore treats it as an opt
 |---|---|
 | Original image bytes | Decoded in memory and discarded |
 | Image fingerprint | HMAC-SHA256 with a server-side secret |
-| Perceptual hash | 64-bit dHash technical descriptor, subject-scoped |
+| Perceptual hashes | 64-bit dHash and aHash technical descriptors, subject-scoped |
 | Image dimensions and format | Stored |
-| Luminance and contrast metrics | Stored as capture-quality metadata |
-| Gradient, focus, colour, entropy, clipping ratios | Stored as capture-quality metadata |
-| Quality score and signals | Stored as capture-quality metadata |
-| Anatomical site code | Stored as a controlled enum |
-| Subject reference | Taken from the signed token subject |
-| Consent version | Stored with the observation |
-| Request correlation ID | Stored with the audit event |
-| Disease label | Not generated |
-| Clinical recommendation | Not generated |
-
-The HMAC key is separate from the database. Rotating it changes future fingerprints and requires an explicit operational decision. Perceptual hashes are approximate image descriptors; treat them as technical metadata, keep them subject-scoped, and do not treat them as reversible or as clinical features.
-
-## Longitudinal view
-
-Timeline queries are scoped to the authenticated subject and one anatomical site. Brightness and contrast deltas compare capture conditions across observations. Perceptual distance reports the Hamming distance between consecutive 64-bit dHash values as a technical near-duplicate indicator. None of these values indicates disease progression.
-
-## Scaling path
-
-The next architectural step is driven by measurements, not fashion. Establish request latency, decode time, database query cost, memory pressure, and concurrent upload behaviour before introducing queues, object storage, or separately deployed inference workers.
-
-A durable image store requires a retention schedule, encryption and key management, access auditing, deletion semantics, and a privacy review.
+| Technical metrics | Stored as columns and in the `advanced_metrics` JSON document |
+| Model artifacts | Not shipped; registry checks only |

@@ -36,7 +36,7 @@ class ObservationRepository:
         highlight_clip_ratio: float,
         perceptual_hash: str,
         analysis_version: str,
-        advanced_metrics: dict[str, float | str],
+        advanced_metrics: dict[str, float | int | str],
     ) -> ObservationRecord:
         record = ObservationRecord(
             id=uuid4(),

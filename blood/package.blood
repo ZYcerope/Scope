@@ -1,5 +1,19 @@
 Package {
     name: "scope_blood"
-    version: "0.1.5"
-    ffi: Ffi { symbols: ["scope_blood_exposure_report"] }
+    version: "0.1.6"
+    ffi: Ffi {
+        symbols: [
+            "scope_blood_exposure_report",
+            "scope_blood_tone_report",
+            "scope_blood_color_report",
+            "scope_blood_histogram_report",
+            "scope_blood_contrast_report",
+            "scope_blood_quadrant_report",
+            "scope_blood_focus_report",
+            "scope_blood_noise_report",
+            "scope_blood_orientation_report",
+            "scope_blood_uniformity_report",
+            "scope_blood_grid_report",
+        ]
+    }
 }

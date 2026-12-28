@@ -50,6 +50,10 @@ class CapabilitiesResponse(BaseModel):
     treatment_recommendations: bool
     native_compute: str
     exposure_kernel: str
+    native_capabilities: list[str]
+    blood_kernel_count: int
+    extended_cv_metrics: bool
+    perceptual_hash_kernel: bool
     rate_limiting: bool
     analysis_version: str
     model_inference: str

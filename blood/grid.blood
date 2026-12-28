@@ -1,0 +1,85 @@
+namespace scope_blood.grid
+
+fn luminance_at(rgb: [u8], pixel_index: u64) -> f64 {
+    let offset = pixel_index * 3
+    let r = rgb[offset].to_f64()
+    let g = rgb[offset + 1].to_f64()
+    let b = rgb[offset + 2].to_f64()
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+// Specialist luminance-grid kernel for Scope's computer-vision pipeline.
+// Input: packed RGB8 pixels with explicit width and height.
+// Output: sixteen f64 values written to `out`, one mean luminance per cell
+// of a 4x4 grid ordered row-major, each normalised to 0..1.
+// Return codes: 0 success, -1 output buffer too small, -2 invalid dimensions.
+@export("scope_blood_grid_report")
+pub fn grid_report(rgb: [u8], width: u32, height: u32, mut out: [f64]) -> i32 {
+    if out.len() < 16 {
+        return -1
+    }
+    if width < 4 || height < 4 {
+        return -2
+    }
+    let expected = width.to_u64() * height.to_u64() * 3
+    if expected != rgb.len() {
+        return -2
+    }
+
+    let sums = Vec.filled<f64>(16, 0.0)
+    let counts = Vec.filled<u64>(16, 0)
+    let stride = width.to_u64()
+    for y in 0..height {
+        let cell_y = (y.to_u64() * 4 / height.to_u64())
+        let row = y.to_u64() * stride
+        for x in 0..width {
+            let cell_x = (x.to_u64() * 4 / width.to_u64())
+            let cell = cell_y * 4 + cell_x
+            sums[cell] += luminance_at(rgb, row + x.to_u64())
+            counts[cell] += 1
+        }
+    }
+
+    for i in 0..16 {
+        let mean = if counts[i] > 0 { sums[i] / counts[i].to_f64() } else { 0.0 }
+        out[i] = mean / 255.0
+    }
+    0
+}
+
+test "uniform image has equal grid cells" {
+    let rgb = Vec.filled<u8>(12 * 12 * 3, 128)
+    let out = Vec.filled<f64>(16, 0.0)
+    let code = grid_report(rgb.view_of(), 12, 12, mut out)
+    assert code == 0
+    for i in 0..16 {
+        assert out[i] > 0.49 && out[i] < 0.52
+    }
+}
+
+test "bright bottom-right cell raises that grid entry" {
+    let rgb = Vec.filled<u8>(8 * 8 * 3, 10)
+    for y in 4..8 {
+        for x in 4..8 {
+            let offset = (y * 8 + x) * 3
+            rgb[offset] = 250
+            rgb[offset + 1] = 250
+            rgb[offset + 2] = 250
+        }
+    }
+    let out = Vec.filled<f64>(16, 0.0)
+    let code = grid_report(rgb.view_of(), 8, 8, mut out)
+    assert code == 0
+    assert out[0] < 0.1
+    assert out[15] > 0.9
+}
+
+test "rejects mismatched dimensions and small buffers" {
+    let out = Vec.filled<f64>(16, 0.0)
+    let rgb = Vec.filled<u8>(16, 90)
+    assert grid_report(rgb.view_of(), 2, 2, mut out) == -2
+    assert grid_report(rgb.view_of(), 4, 4, mut out) == -2
+    let small = Vec.filled<f64>(2, 0.0)
+    let valid = Vec.filled<u8>(48, 90)
+    assert grid_report(valid.view_of(), 4, 4, mut small) == -1
+}

@@ -79,10 +79,14 @@ Install Blood 0.0.25 and make sure Clang 16 or newer is on `PATH`. Then run:
 
 ~~~bash
 sh scripts/build_blood.sh
-SCOPE_BLOOD_LIBRARY="$PWD/blood/libscope_blood.so" pytest tests/test_blood_bridge.py tests/test_image_inspection.py
+SCOPE_BLOOD_LIBRARY="$PWD/blood/libscope_blood.so" pytest tests/test_blood_bridge.py tests/test_image_inspection.py tests/test_extended_compute.py
 ~~~
 
-`scripts/build_blood.sh` runs `blood check`, `blood test --engine vm`, and builds `blood/libscope_blood.so` with the generated header. `scripts/install_native.py` also copies the Blood library to the Python environment when it exists. The Blood library is optional at runtime: the Python fallback in `src/scope_backend/compute/blood.py` is used when the library is absent or fails.
+`scripts/build_blood.sh` runs `blood check`, `blood test --engine vm`, and builds `blood/libscope_blood.so` from the `scope_blood` package root so all eleven kernels are exported with one header. `scripts/install_native.py` also copies the Blood library to the Python environment when it exists. The Blood library is optional at runtime: the Python fallback in `src/scope_backend/compute/blood.py` and `blood_fallback.py` is used when the library is absent or a kernel fails.
+
+## Native Rust modules
+
+The Rust crate is organised under `rust/src` into `stats`, `image`, `filter`, `color`, `texture`, `edges`, `descriptor`, `quality`, `vision`, and `pipeline`. Each module owns its unit tests. The Python adapter `src/scope_backend/compute/native.py` validates shapes and exposes typed results; `fallback.py` provides the equivalent pure-Python extended metrics.
 
 On a CPU without AVX2 and BMI2, build with `BLOOD_CPU=generic`.
 
@@ -92,7 +96,7 @@ No model weights are included and no disease inference is enabled. The optional 
 
 ## Configuration
 
-All environment variables use the `SCOPE_` prefix. The authoritative list is in `.env.example` and the `Settings` class in `src/scope_backend/config.py`. New settings in 0.1.5-alpha:
+All environment variables use the `SCOPE_` prefix. The authoritative list is in `.env.example` and the `Settings` class in `src/scope_backend/config.py`. Runtime settings introduced in 0.1.5-alpha and retained in 0.1.6-zeta:
 
 | Variable | Default | Purpose |
 |---|---|---|

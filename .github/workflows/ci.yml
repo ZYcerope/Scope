@@ -69,7 +69,7 @@ jobs:
           cargo build --manifest-path rust/Cargo.toml --release
           .venv/bin/python scripts/install_native.py
       - name: Test Python and Rust integration
-        run: .venv/bin/pytest tests/test_compute.py
+        run: .venv/bin/pytest tests/test_compute.py tests/test_extended_compute.py
 
   blood:
     runs-on: ubuntu-latest
@@ -100,9 +100,9 @@ jobs:
         run: |
           export PATH="$HOME/.blood/bin:$PATH"
           cd blood
-          blood build scope_blood.exposure.exposure_report --emit cdylib --emit-header exposure.h -o libscope_blood.so
+          blood build scope_blood --emit cdylib --emit-header exposure.h -o libscope_blood.so
       - name: Test Blood integration
-        run: SCOPE_BLOOD_LIBRARY="$PWD/blood/libscope_blood.so" pytest tests/test_blood_bridge.py tests/test_image_inspection.py
+        run: SCOPE_BLOOD_LIBRARY="$PWD/blood/libscope_blood.so" pytest tests/test_blood_bridge.py tests/test_image_inspection.py tests/test_extended_compute.py
 
   container:
     runs-on: ubuntu-latest

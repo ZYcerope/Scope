@@ -1,0 +1,127 @@
+namespace scope_blood.uniformity
+
+fn luminance_at(rgb: [u8], pixel_index: u64) -> f64 {
+    let offset = pixel_index * 3
+    let r = rgb[offset].to_f64()
+    let g = rgb[offset + 1].to_f64()
+    let b = rgb[offset + 2].to_f64()
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+// Specialist block-uniformity kernel for Scope's computer-vision pipeline.
+// Input: packed RGB8 pixels with explicit width and height.
+// Output: six f64 values written to `out`:
+//   [0] mean of 8x8 block mean luminances
+//   [1] standard deviation of 8x8 block mean luminances
+//   [2] range of 8x8 block mean luminances
+//   [3] fraction of flat blocks (internal deviation below 4)
+//   [4] fraction of busy blocks (internal deviation at least 24)
+//   [5] number of complete 8x8 blocks sampled
+// Return codes: 0 success, -1 output buffer too small, -2 invalid dimensions.
+@export("scope_blood_uniformity_report")
+pub fn uniformity_report(rgb: [u8], width: u32, height: u32, mut out: [f64]) -> i32 {
+    if out.len() < 6 {
+        return -1
+    }
+    if width < 8 || height < 8 {
+        return -2
+    }
+    let expected = width.to_u64() * height.to_u64() * 3
+    if expected != rgb.len() {
+        return -2
+    }
+
+    let stride = width.to_u64()
+    let blocks_x = width / 8
+    let blocks_y = height / 8
+    let block_count = blocks_x.to_u64() * blocks_y.to_u64()
+    let mean_sum: f64 = 0.0
+    let mean_squares: f64 = 0.0
+    let minimum = 255.0
+    let maximum: f64 = 0.0
+    let flat_blocks: u64 = 0
+    let busy_blocks: u64 = 0
+    for block_y in 0..blocks_y {
+        for block_x in 0..blocks_x {
+            let block_mean: f64 = 0.0
+            let block_squares: f64 = 0.0
+            for dy in 0..8 {
+                let row = (block_y.to_u64() * 8 + dy) * stride
+                for dx in 0..8 {
+                    let column = block_x.to_u64() * 8 + dx
+                    let value = luminance_at(rgb, row + column)
+                    block_mean += value
+                    block_squares += value * value
+                }
+            }
+            let mean = block_mean / 64.0
+            let variance = block_squares / 64.0 - mean * mean
+            let deviation = if variance > 0.0 { variance.sqrt() } else { 0.0 }
+            mean_sum += mean
+            mean_squares += mean * mean
+            if mean < minimum {
+                minimum = mean
+            }
+            if mean > maximum {
+                maximum = mean
+            }
+            if deviation < 4.0 {
+                flat_blocks += 1
+            }
+            if deviation >= 24.0 {
+                busy_blocks += 1
+            }
+        }
+    }
+
+    let total = block_count.to_f64()
+    let grand_mean = mean_sum / total
+    let grand_variance = mean_squares / total - grand_mean * grand_mean
+    out[0] = grand_mean
+    out[1] = if grand_variance > 0.0 { grand_variance.sqrt() } else { 0.0 }
+    out[2] = maximum - minimum
+    out[3] = flat_blocks.to_f64() / total
+    out[4] = busy_blocks.to_f64() / total
+    out[5] = total
+    0
+}
+
+test "uniform image has only flat blocks" {
+    let rgb = Vec.filled<u8>(16 * 16 * 3, 99)
+    let out = Vec.filled<f64>(6, 0.0)
+    let code = uniformity_report(rgb.view_of(), 16, 16, mut out)
+    assert code == 0
+    assert out[1] == 0.0
+    assert out[2] == 0.0
+    assert out[3] == 1.0
+    assert out[4] == 0.0
+    assert out[5] == 4.0
+}
+
+test "checkerboard blocks are busy" {
+    let rgb = Vec.filled<u8>(16 * 16 * 3, 0)
+    for y in 0..16 {
+        for x in 0..16 {
+            if (x + y) % 2 == 0 {
+                let offset = (y * 16 + x) * 3
+                rgb[offset] = 230
+                rgb[offset + 1] = 230
+                rgb[offset + 2] = 230
+            }
+        }
+    }
+    let out = Vec.filled<f64>(6, 0.0)
+    let code = uniformity_report(rgb.view_of(), 16, 16, mut out)
+    assert code == 0
+    assert out[4] == 1.0
+    assert out[3] == 0.0
+}
+
+test "rejects mismatched dimensions and small buffers" {
+    let out = Vec.filled<f64>(6, 0.0)
+    let rgb = Vec.filled<u8>(16 * 16 * 3, 90)
+    assert uniformity_report(rgb.view_of(), 4, 4, mut out) == -2
+    assert uniformity_report(rgb.view_of(), 8, 4, mut out) == -2
+    let small = Vec.filled<f64>(2, 0.0)
+    assert uniformity_report(rgb.view_of(), 16, 16, mut small) == -1
+}

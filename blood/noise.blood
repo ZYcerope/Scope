@@ -1,0 +1,115 @@
+namespace scope_blood.noise
+
+fn luminance_at(rgb: [u8], pixel_index: u64) -> f64 {
+    let offset = pixel_index * 3
+    let r = rgb[offset].to_f64()
+    let g = rgb[offset + 1].to_f64()
+    let b = rgb[offset + 2].to_f64()
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+// Specialist noise kernel for Scope's computer-vision pipeline.
+// Input: packed RGB8 pixels with explicit width and height.
+// Output: five f64 values written to `out`:
+//   [0] mean absolute difference between horizontally and vertically adjacent pixels
+//   [1] standard deviation of the local residual (pixel minus neighbour mean)
+//   [2] estimated noise standard deviation from the residual
+//   [3] fraction of residual samples with magnitude below 2
+//   [4] fraction of residual samples with magnitude at least 16
+// Return codes: 0 success, -1 output buffer too small, -2 invalid dimensions.
+@export("scope_blood_noise_report")
+pub fn noise_report(rgb: [u8], width: u32, height: u32, mut out: [f64]) -> i32 {
+    if out.len() < 5 {
+        return -1
+    }
+    if width < 3 || height < 3 {
+        return -2
+    }
+    let expected = width.to_u64() * height.to_u64() * 3
+    if expected != rgb.len() {
+        return -2
+    }
+
+    let stride = width.to_u64()
+    let residual_count: u64 = 0
+    let residual_sum: f64 = 0.0
+    let residual_squares: f64 = 0.0
+    let absolute_sum: f64 = 0.0
+    let quiet: u64 = 0
+    let busy: u64 = 0
+    for y in 1..height - 1 {
+        let top = (y.to_u64() - 1) * stride
+        let middle = y.to_u64() * stride
+        let bottom = (y.to_u64() + 1) * stride
+        for x in 1..width - 1 {
+            let column = x.to_u64()
+            let center = luminance_at(rgb, middle + column)
+            let left = luminance_at(rgb, middle + column - 1)
+            let right = luminance_at(rgb, middle + column + 1)
+            let up = luminance_at(rgb, top + column)
+            let down = luminance_at(rgb, bottom + column)
+            let neighbour_mean = (left + right + up + down) * 0.25
+            let residual = center - neighbour_mean
+            let absolute = if residual < 0.0 { 0.0 - residual } else { residual }
+            residual_count += 1
+            residual_sum += residual
+            residual_squares += residual * residual
+            absolute_sum += absolute
+            if absolute < 2.0 {
+                quiet += 1
+            }
+            if absolute >= 16.0 {
+                busy += 1
+            }
+        }
+    }
+
+    let count = residual_count.to_f64()
+    let mean = residual_sum / count
+    let variance = residual_squares / count - mean * mean
+    out[0] = absolute_sum / count
+    out[1] = if variance > 0.0 { variance.sqrt() } else { 0.0 }
+    out[2] = out[1]
+    out[3] = quiet.to_f64() / count
+    out[4] = busy.to_f64() / count
+    0
+}
+
+test "uniform image has zero residual" {
+    let rgb = Vec.filled<u8>(10 * 10 * 3, 77)
+    let out = Vec.filled<f64>(5, 0.0)
+    let code = noise_report(rgb.view_of(), 10, 10, mut out)
+    assert code == 0
+    assert out[0] == 0.0
+    assert out[1] == 0.0
+    assert out[3] == 1.0
+}
+
+test "checkerboard produces large local residuals" {
+    let rgb = Vec.filled<u8>(16 * 16 * 3, 0)
+    for y in 0..16 {
+        for x in 0..16 {
+            if (x + y) % 2 == 0 {
+                let offset = (y * 16 + x) * 3
+                rgb[offset] = 240
+                rgb[offset + 1] = 240
+                rgb[offset + 2] = 240
+            }
+        }
+    }
+    let out = Vec.filled<f64>(5, 0.0)
+    let code = noise_report(rgb.view_of(), 16, 16, mut out)
+    assert code == 0
+    assert out[0] > 50.0
+    assert out[4] > 0.9
+}
+
+test "rejects mismatched dimensions and small buffers" {
+    let out = Vec.filled<f64>(5, 0.0)
+    let rgb = Vec.filled<u8>(27, 90)
+    assert noise_report(rgb.view_of(), 2, 2, mut out) == -2
+    assert noise_report(rgb.view_of(), 4, 4, mut out) == -2
+    let small = Vec.filled<f64>(2, 0.0)
+    let valid = Vec.filled<u8>(27, 90)
+    assert noise_report(valid.view_of(), 3, 3, mut small) == -1
+}
