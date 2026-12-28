@@ -7,7 +7,7 @@ pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
     }
 
     let summary = summarize_grayscale(bytes.view_of())
-    let mut output = std.bytes.Bytes.new()
+    let output = std.bytes.Bytes.new()
     output.push_u64_le(summary.count)
     output.push_u64_le(summary.total)
     output.push_byte(summary.minimum)
