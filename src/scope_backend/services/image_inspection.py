@@ -1,8 +1,11 @@
 from dataclasses import dataclass
 from io import BytesIO
+import math
 import warnings
 
 from PIL import Image, ImageFilter, ImageOps, ImageStat, UnidentifiedImageError
+
+from scope_backend.compute import luminance_statistics
 
 
 class ImageInspectionError(ValueError):
@@ -26,6 +29,8 @@ class ImageInspector:
     thumbnail_size = (1024, 1024)
 
     def __init__(self, max_pixels: int, minimum_edge: int) -> None:
+        if max_pixels < 1 or minimum_edge < 1:
+            raise ValueError("Image inspection limits must be positive.")
         self.max_pixels = max_pixels
         self.minimum_edge = minimum_edge
 
@@ -59,11 +64,24 @@ class ImageInspector:
                 with Image.open(BytesIO(content)) as source:
                     source.load()
                     normalized = ImageOps.exif_transpose(source).convert("RGB")
-                    width, height = normalized.size
-                    normalized.thumbnail(self.thumbnail_size)
-                    grayscale = normalized.convert("L")
-                    image_statistics = ImageStat.Stat(grayscale)
-                    edge_statistics = ImageStat.Stat(grayscale.filter(ImageFilter.FIND_EDGES))
+                    try:
+                        width, height = normalized.size
+                        normalized.thumbnail(self.thumbnail_size)
+                        brightness_mean, variance = luminance_statistics(
+                            normalized.tobytes()
+                        )
+                        contrast_stddev = math.sqrt(max(variance, 0.0))
+                        grayscale = normalized.convert("L")
+                        try:
+                            edge_image = grayscale.filter(ImageFilter.FIND_EDGES)
+                            try:
+                                edge_strength_mean = float(ImageStat.Stat(edge_image).mean[0])
+                            finally:
+                                edge_image.close()
+                        finally:
+                            grayscale.close()
+                    finally:
+                        normalized.close()
         except ImageInspectionError:
             raise
         except (
@@ -75,11 +93,7 @@ class ImageInspector:
         ) as exc:
             raise ImageInspectionError("The file is not a safe, readable image.") from exc
 
-        brightness_mean = float(image_statistics.mean[0])
-        contrast_stddev = float(image_statistics.stddev[0])
-        edge_strength_mean = float(edge_statistics.mean[0])
         signals: list[str] = []
-
         if min(width, height) < self.minimum_edge:
             signals.append("low_resolution")
         if brightness_mean < 25:

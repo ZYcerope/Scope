@@ -38,5 +38,4 @@ class CapabilitiesResponse(BaseModel):
     treatment_recommendations: bool
     model_inference: str
     model_reason: str
-    blood_kernel: str
     clinical_validation_required: bool

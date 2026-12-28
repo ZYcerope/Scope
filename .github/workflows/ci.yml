@@ -4,7 +4,12 @@ on:
   push:
     branches: [main, "feature/**"]
   pull_request:
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -12,6 +17,9 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
+    env:
+      SCOPE_ENVIRONMENT: test
+      SCOPE_DATABASE_URL: sqlite+aiosqlite:///./scope-ci.db
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -28,8 +36,10 @@ jobs:
         run: mypy src
       - name: Test
         run: pytest
-      - name: Migration check
-        run: alembic history
+      - name: Apply migrations
+        run: alembic upgrade head
+      - name: Verify migration state
+        run: alembic current
 
   rust:
     runs-on: ubuntu-latest
@@ -42,66 +52,24 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.15"
-      - name: Install maturin
-        run: python -m pip install maturin
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
       - name: Format
         run: cargo fmt --manifest-path rust/Cargo.toml -- --check
       - name: Lint
-        run: cargo clippy --manifest-path rust/Cargo.toml -- -D warnings
+        run: cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
       - name: Test
-        run: cargo test --manifest-path rust/Cargo.toml
-      - name: Build extension
-        run: maturin build --manifest-path rust/Cargo.toml --release --out /tmp/scope-wheels
+        run: cargo test --manifest-path rust/Cargo.toml --release
+      - name: Build native extension
+        run: maturin develop --manifest-path rust/Cargo.toml --release
+      - name: Test Python and Rust integration
+        run: pytest tests/test_compute.py
 
-  blood:
-    runs-on: ubuntu-24.04
-    env:
-      BLOOD_VERSION: "0.0.25"
+  container:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Install pinned Blood compiler
-        run: |
-          set -eu
-          archive="blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
-          base="https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}"
-          mkdir -p "$HOME/.local/blood" /tmp/blood-install
-          curl -fsSL "${base}/${archive}" -o "/tmp/blood-install/${archive}"
-          curl -fsSL "${base}/SHA256SUMS.txt" -o /tmp/blood-install/SHA256SUMS.txt
-          cd /tmp/blood-install
-          grep "  ${archive}$" SHA256SUMS.txt > archive.sha256
-          sha256sum -c archive.sha256
-          tar -xzf "${archive}" -C "$HOME/.local/blood"
-          echo "$HOME/.local/blood" >> "$GITHUB_PATH"
-      - name: Verify compiler version
-        run: blood --version
-      - name: Load Blood package
-        working-directory: experimental/blood-kernels
-        run: blood load --stage-only .
-      - name: Check Blood package
-        working-directory: experimental/blood-kernels
-        run: blood check .
-      - name: Test Blood package
-        working-directory: experimental/blood-kernels
-        run: blood test .
-      - name: Lint Blood package
-        working-directory: experimental/blood-kernels
-        run: blood lint .
-      - name: Build Blood kernel
-        working-directory: experimental/blood-kernels
-        run: blood build scope_blood_kernels.main -o /tmp/scope-blood-kernel
-      - name: Verify binary protocol
-        run: |
-          python - <<'PY'
-          import struct
-          import subprocess
-
-          pixels = bytes([0, 10, 255])
-          result = subprocess.run(
-              ["/tmp/scope-blood-kernel"],
-              input=pixels,
-              capture_output=True,
-              check=True,
-              timeout=2,
-          )
-          assert struct.unpack("<QQBB", result.stdout) == (3, 265, 0, 255)
-          PY
+      - name: Build production image
+        run: docker build --tag scope:ci .

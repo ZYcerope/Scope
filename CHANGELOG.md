@@ -1,28 +1,41 @@
 # Changelog
 
+## 0.1.4-beta - 2026-12-28
+
+### Performance and runtime
+
+- Connect image feature extraction to the Rust/PyO3 luminance implementation.
+- Replace Python-list transfer with a compact bytes interface.
+- Release the Python GIL during native computation.
+- Add serial and Rayon-parallel moment aggregation with numerically stable variance.
+- Offload CPU-heavy image decoding and feature extraction from the async event loop.
+- Add bounded PostgreSQL pool configuration and dispose cached engines during application shutdown.
+- Compile the Rust extension in the multi-stage production Docker image.
+
+### Reliability and quality
+
+- Correct the optional native-function type declaration that failed strict mypy.
+- Add regression coverage for image formats, decoded-pixel limits, numeric stability, and bytes-like inputs.
+- Exercise the compiled extension from the Rust CI job.
+- Apply real SQLite migration upgrades in CI.
+- Add CI concurrency cancellation and keep GitHub Actions permissions read-only.
+
+### Scope reduction
+
+- Remove the experimental Blood integration, configuration, documentation, sources, tests, and CI job.
+- Remove unused optional ML dependency bundles until a validated model workflow exists.
+- Remove Dependabot automation to prevent automated dependency PRs and bot-authored repository changes.
+
+### Safety boundary
+
+- Disease diagnosis, disease probabilities, treatment advice, and medical urgency remain disabled.
+- No trained model weights are included.
+- Technical image measurements are not clinical indicators.
+- Original image bytes are not persisted.
+
 ## 0.1.3-beta - 2026-12-28
 
-### Added
-
-- Rename project identity to Scope and align the Python package namespace.
-- Add site-specific nail observation records and longitudinal technical timelines.
-- Add image brightness, contrast, and edge-strength metrics from bounded thumbnails.
-- Add request IDs, JSON logs, response security headers, and observation audit records.
-- Add database readiness endpoint and production configuration validation.
-- Add an optional Blood 0.0.25 grayscale kernel with a bounded binary interface and Python adapter.
-- Pin and checksum-verify Blood in a dedicated CI job.
-- Improve model artifact path confinement, file-size limits, and streaming SHA-256 verification.
-
-### Changed
-
-- Set project version to 0.1.3-beta.
-- Rename the optional PyO3 extension to scope_compute.
-- Replace development database credentials with explicit environment placeholders.
-- Keep Blood disabled by default and unavailable in production configuration.
-
-### Not included
-
-- Clinical diagnosis or treatment recommendations.
-- Trained model weights.
-- Clinical validation or regulatory clearance.
-- Raw image storage.
+- Establish the Scope backend namespace and layered Python/Rust foundation.
+- Add site-specific observations, image integrity checks, technical image metrics, and audit records.
+- Add strict JWT validation, structured logging, database migrations, and model artifact integrity checks.
+- Add the optional native Rust compute extension.

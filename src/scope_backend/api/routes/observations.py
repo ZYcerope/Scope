@@ -13,6 +13,7 @@ from fastapi import (
     status,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from scope_backend.api.schemas import ObservationResponse, TimelineResponse
 from scope_backend.config import Settings, get_settings
@@ -71,10 +72,13 @@ async def create_observation(
         )
 
     try:
-        inspection = ImageInspector(
-            max_pixels=settings.upload_max_pixels,
-            minimum_edge=settings.min_image_edge,
-        ).inspect(content)
+        inspection = await run_in_threadpool(
+            ImageInspector(
+                max_pixels=settings.upload_max_pixels,
+                minimum_edge=settings.min_image_edge,
+            ).inspect,
+            content,
+        )
     except ImageInspectionError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

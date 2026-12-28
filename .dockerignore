@@ -12,6 +12,5 @@ htmlcov
 .env.*
 tests
 docs
-experimental
 models/artifacts
 target

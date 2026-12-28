@@ -1,10 +1,10 @@
-.PHONY: install test lint typecheck migrate run rust-check blood-check
+.PHONY: install test lint typecheck migrate run rust-check verify image
 
 install:
 	python -m pip install -e ".[dev]"
 
 test:
-	pytest
+	python -m pytest
 
 lint:
 	ruff check .
@@ -20,10 +20,11 @@ run:
 
 rust-check:
 	cargo fmt --manifest-path rust/Cargo.toml -- --check
-	cargo clippy --manifest-path rust/Cargo.toml -- -D warnings
-	cargo test --manifest-path rust/Cargo.toml
+	cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+	cargo test --manifest-path rust/Cargo.toml --release
+	maturin develop --manifest-path rust/Cargo.toml --release
 
-blood-check:
-	blood check experimental/blood-kernels/
-	blood test experimental/blood-kernels/
-	blood lint experimental/blood-kernels/
+verify: lint typecheck test rust-check
+
+image:
+	docker build --tag scope:local .

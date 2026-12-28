@@ -2,9 +2,9 @@
 
 ## Design intent
 
-Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, image processing, and optional compute runtimes.
+Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, image processing, and native computation.
 
-The beta does not use microservices. A single deployable API keeps operations manageable while the codebase establishes boundaries that can later be extracted if measured workload requires them.
+The project does not use microservices. A single deployable API keeps operations manageable while preserving boundaries that can be extracted only when measured workload requires them.
 
 ## Processing flow
 
@@ -12,16 +12,16 @@ The beta does not use microservices. A single deployable API keeps operations ma
 2. The request includes an explicit consent flag, consent-version identifier, and anatomical nail-site code.
 3. The API applies request and file byte limits.
 4. Pillow validates the actual image format, frame count, dimensions, pixel count, and decodability.
-5. EXIF orientation is applied in memory. A bounded thumbnail is used to calculate technical brightness, contrast, and edge-strength metrics.
-6. The original image is fingerprinted with HMAC-SHA256 and discarded after the request.
-7. Observation metadata and an audit event are committed together.
-8. The response contains technical quality properties only.
+5. EXIF orientation is applied in memory. A bounded thumbnail is used to calculate technical luminance, contrast, and edge-strength metrics.
+6. The Python/Rust compute interface calculates RGB luminance statistics. Rust is used when its extension is installed; the typed Python implementation remains available as a fallback.
+7. Original image bytes are fingerprinted with HMAC-SHA256 and discarded after the request.
+8. Observation metadata and an audit event are committed together.
 
 ## Layers
 
 ### API
 
-Owns routing, HTTP contracts, multipart validation, and response schemas.
+Owns routing, HTTP contracts, multipart validation, and response schemas. CPU-heavy image inspection is dispatched to a worker thread so it does not block the asynchronous request loop.
 
 ### Core
 
@@ -33,29 +33,25 @@ Defines the permitted nail-site vocabulary independently of FastAPI and SQLAlche
 
 ### Services
 
-Owns image inspection and fingerprinting. Quality signals are technical capture heuristics and must never be interpreted as disease features.
+Owns image inspection and fingerprinting. The image inspector validates the full payload but computes metrics on a bounded thumbnail. Quality signals are technical capture heuristics and must never be interpreted as disease features.
 
 ### Infrastructure
 
-Owns asynchronous database sessions, SQLAlchemy records, and repository transactions.
+Owns asynchronous database sessions, SQLAlchemy records, repository transactions, and engine lifecycle. PostgreSQL uses configurable bounded connection pooling, connection pre-ping, and recycling. Engine pools are disposed during application shutdown.
 
 ### Machine learning
 
-The model registry checks the configured manifest, confines artifact paths to the manifest directory, streams artifact digests, and blocks unapproved inference. An artifact hash is an integrity control, not clinical approval.
+The model registry checks the configured manifest, confines artifact paths to the manifest directory, streams artifact digests, and blocks unapproved inference. An artifact hash is an integrity control, not clinical approval. No model weights are shipped.
 
-### Rust
+### Native compute
 
-The optional PyO3 extension provides a parallel RGB luminance statistic. The Python fallback preserves functionality when the compiled module is absent.
+The Rust/PyO3 extension accepts a compact byte buffer, copies it into owned memory, and releases the Python GIL during computation. Rayon is used for larger buffers, while small buffers use a serial reduction to avoid parallel scheduling overhead. Both paths use stable online/mergeable moments for variance.
 
-### Blood
-
-The isolated Blood project calculates simple grayscale summary statistics through a fixed-width binary interface. The Python adapter uses a no-shell subprocess call, bounded input, a timeout, and strict output checks.
-
-Blood remains experimental and is disabled by default. It is not used for authentication, cryptography, TLS, clinical inference, or safety decisions.
+The Python fallback implements the same luminance definition and online variance calculation. This keeps local development functional without compiling native code.
 
 ## Data boundaries
 
-| Data | Beta behaviour |
+| Data | Behaviour |
 |---|---|
 | Original image bytes | Decoded in memory and discarded |
 | Image fingerprint | HMAC-SHA256 with a server-side secret |

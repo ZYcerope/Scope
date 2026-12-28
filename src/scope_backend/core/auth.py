@@ -62,7 +62,7 @@ async def get_current_principal(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="The access token does not contain a valid subject.",
         )
-    if role not in {"patient", "clinician", "researcher", "admin"}:
+    if not isinstance(role, str) or role not in {"patient", "clinician", "researcher", "admin"}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="The account role is not permitted.",

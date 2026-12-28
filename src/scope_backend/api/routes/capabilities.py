@@ -14,9 +14,6 @@ async def capabilities(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CapabilitiesResponse:
     model_status = ModelRegistry(settings.model_manifest_path).status()
-    blood_status = "experimental_configured" if (
-        settings.blood_kernel_enabled and settings.blood_kernel_path
-    ) else "disabled"
     return CapabilitiesResponse(
         image_integrity_checks=True,
         technical_quality_metrics=True,
@@ -27,6 +24,5 @@ async def capabilities(
         treatment_recommendations=False,
         model_inference=model_status.state,
         model_reason=model_status.reason,
-        blood_kernel=blood_status,
         clinical_validation_required=True,
     )

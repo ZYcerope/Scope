@@ -1,19 +1,42 @@
-FROM python:3.15-slim
+FROM python:3.15-slim AS builder
+
+ENV CARGO_HOME=/opt/cargo
+ENV RUSTUP_HOME=/opt/rustup
+ENV PATH=/opt/cargo/bin:${PATH}
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.101.0
+
+WORKDIR /build
+
+COPY pyproject.toml README.md ./
+COPY src ./src
+COPY rust ./rust
+
+RUN python -m pip install --no-cache-dir --upgrade pip hatchling maturin \
+    && maturin build --manifest-path rust/Cargo.toml --release --interpreter python3 --out /wheels \
+    && python -m pip wheel . --no-deps --no-build-isolation --wheel-dir /wheels
+
+FROM python:3.15-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 ENV PIP_NO_CACHE_DIR=1
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
 
-RUN groupadd --system scope && useradd --system --gid scope --home-dir /app scope
+COPY --from=builder /wheels /wheels
+RUN python -m pip install --no-cache-dir /wheels/*.whl \
+    && rm -rf /wheels \
+    && groupadd --system scope \
+    && useradd --system --gid scope --home-dir /app scope
 
-COPY pyproject.toml README.md ./
-COPY src ./src
 COPY migrations ./migrations
 COPY alembic.ini ./
-
-RUN python -m pip install --upgrade pip && python -m pip install .
 
 USER scope
 

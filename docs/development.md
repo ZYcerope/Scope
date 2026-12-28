@@ -3,9 +3,9 @@
 ## Requirements
 
 - Python 3.15
-- PostgreSQL
-- Optional Rust 1.101
-- Optional maturin for the Rust extension
+- PostgreSQL for production-like development
+- Rust 1.101.0 and maturin for the native extension
+- Docker for the production-like container workflow
 
 ## Install
 
@@ -21,7 +21,7 @@ Set fresh JWT and fingerprint secrets before starting the service. Use different
 
 ## Database
 
-Create a PostgreSQL database using the connection URL configured by NAILSCOPE_DATABASE_URL. Apply migrations:
+Create a PostgreSQL database using the connection URL configured by SCOPE_DATABASE_URL. Apply migrations:
 
 ~~~bash
 alembic upgrade head
@@ -36,7 +36,7 @@ alembic history
 ## Run the service
 
 ~~~bash
-uvicorn nailscope.main:app --reload
+uvicorn scope_backend.main:app --reload
 ~~~
 
 ## Quality checks
@@ -45,35 +45,33 @@ uvicorn nailscope.main:app --reload
 ruff check .
 mypy src
 pytest
+cargo fmt --manifest-path rust/Cargo.toml -- --check
+cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+cargo test --manifest-path rust/Cargo.toml --release
 ~~~
 
-The coverage configuration enforces an 80 percent threshold when coverage is run explicitly:
+The Makefile exposes the complete local verification sequence:
 
 ~~~bash
-coverage run -m pytest
-coverage report
+make verify
 ~~~
 
-## Rust extension
+## Native extension
 
-The extension is optional and has a pure-Python fallback.
+The extension is optional during local development and has a typed Python fallback. Install it for native execution:
 
 ~~~bash
 python -m pip install maturin
 maturin develop --manifest-path rust/Cargo.toml --release
-cargo check --manifest-path rust/Cargo.toml
+pytest tests/test_compute.py
 ~~~
 
-## Machine-learning dependencies
+The production Docker image builds the extension automatically.
 
-Install the ML extra only in an environment where compatible wheels are available:
+## Machine-learning boundary
 
-~~~bash
-python -m pip install -e ".[ml]"
-~~~
-
-Do not commit model checkpoints, private datasets, API credentials, or patient images. Model artifacts belong in controlled storage with documented provenance and access controls.
+No model weights are included and no disease inference is enabled. The optional registry checks artifact integrity and blocks unapproved models. Do not add model checkpoints, private datasets, API credentials, or patient images.
 
 ## Configuration
 
-All environment variables use the NAILSCOPE_ prefix. The authoritative list is in .env.example and the Settings class in src/nailscope/config.py.
+All environment variables use the SCOPE_ prefix. The authoritative list is in .env.example and the Settings class in src/scope_backend/config.py.
