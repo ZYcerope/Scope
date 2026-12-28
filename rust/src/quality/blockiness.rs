@@ -3,8 +3,6 @@ use crate::image::plane::LumaPlane;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BlockinessSummary {
     pub blockiness: f64,
-    pub boundary_difference: f64,
-    pub internal_difference: f64,
 }
 
 pub fn blockiness_summary(plane: &LumaPlane) -> BlockinessSummary {
@@ -53,15 +51,12 @@ pub fn blockiness_summary(plane: &LumaPlane) -> BlockinessSummary {
     } else {
         internal_sum / internal_count as f64
     };
-    let blockiness = if internal > 0.0 {
-        boundary / internal
-    } else {
-        1.0
-    };
     BlockinessSummary {
-        blockiness,
-        boundary_difference: boundary,
-        internal_difference: internal,
+        blockiness: if internal > 0.0 {
+            boundary / internal
+        } else {
+            1.0
+        },
     }
 }
 
@@ -79,7 +74,6 @@ mod tests {
         };
         let summary = blockiness_summary(&plane);
         assert!((summary.blockiness - 1.0).abs() < 0.0001);
-        assert!(summary.boundary_difference.abs() < 0.0001);
     }
 
     #[test]
@@ -98,6 +92,5 @@ mod tests {
         };
         let summary = blockiness_summary(&plane);
         assert!(summary.blockiness > 1.0);
-        assert!(summary.boundary_difference > 0.0);
     }
 }

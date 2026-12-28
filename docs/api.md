@@ -1,22 +1,26 @@
-# API guide
+# Panduan API
 
-The API prefix is `/v1`. Scope 0.1.7-eta exposes backend endpoints only and serves no user interface.
+Awalan API adalah `/v1`. Scope 0.1.8-smaga hanya menyediakan endpoint backend dan tidak melayani antarmuka pengguna.
 
-## Authentication
+## Autentikasi
 
-Observation routes require a JWT bearer token issued by a trusted identity provider. Scope validates the HS256 signature, issuer, audience, expiry, issued-at claim, subject, permitted role, and maximum token lifetime (`SCOPE_JWT_MAX_LIFETIME_SECONDS`, default 86400 seconds).
+Rute observasi butuh token bearer JWT dari penyedia identitas tepercaya. Scope memeriksa tanda tangan HS256, issuer, audience, masa berlaku, klaim `iat`, subjek, peran yang diizinkan, dan umur maksimal token (`SCOPE_JWT_MAX_LIFETIME_SECONDS`, bawaan 86400 detik).
 
-This release does not implement user registration, password reset, or token issuance. Production identity lifecycle remains the responsibility of a reviewed identity provider.
+Versi ini belum punya pendaftaran pengguna, reset kata sandi, atau penerbitan token. Siklus hidup identitas di produksi tetap tanggung jawab penyedia identitas yang sudah ditelaah.
 
-Failed authentication returns `401` with a `WWW-Authenticate: Bearer` header. A disallowed role returns `403`.
+Autentikasi gagal dibalas `401` dengan header `WWW-Authenticate: Bearer`. Peran yang tidak diizinkan dibalas `403`.
 
-## Rate limiting
+## Pembatas laju
 
-Requests are rate limited per client address using a token bucket. The default allows 120 requests per 60 seconds. Liveness checks are exempt. Accepted responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Rejected requests return `429` with `Retry-After` and the same limit headers. Disable or tune the limiter with `SCOPE_RATE_LIMIT_ENABLED`, `SCOPE_RATE_LIMIT_REQUESTS`, and `SCOPE_RATE_LIMIT_WINDOW_SECONDS`.
+Permintaan dibatasi per alamat klien memakai token bucket. Bawaannya 120 permintaan per 60 detik. Endpoint liveness bebas dari batas. Respons yang diterima membawa `X-RateLimit-Limit` dan `X-RateLimit-Remaining`. Permintaan yang ditolak dibalas `429` dengan `Retry-After` dan header batas yang sama.
 
-## Security headers
+Atur lewat `SCOPE_RATE_LIMIT_ENABLED`, `SCOPE_RATE_LIMIT_REQUESTS`, dan `SCOPE_RATE_LIMIT_WINDOW_SECONDS`.
 
-Responses include `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, and a restrictive `Content-Security-Policy`. Production adds `Strict-Transport-Security`.
+## Kompresi dan header keamanan
+
+Respons di atas 1024 byte dikompres dengan GZip bila klien mengirim `Accept-Encoding: gzip`.
+
+Setiap respons membawa `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, dan `Content-Security-Policy` yang ketat. Produksi menambah `Strict-Transport-Security`.
 
 ## Health
 
@@ -24,7 +28,7 @@ Responses include `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Op
 GET /v1/health/live
 ~~~
 
-Returns process liveness, the active native compute engine, and YOLO26 detection status, for example:
+Mengembalikan status proses, mesin komputasi native, dan status YOLO26. Contoh:
 
 ~~~json
 {
@@ -36,23 +40,25 @@ Returns process liveness, the active native compute engine, and YOLO26 detection
 }
 ~~~
 
-Possible native engine values are `rust` or `python_fallback`. Detection status values are `ready`, `disabled`, or `unavailable`.
+Nilai mesin native adalah `rust` atau `python_fallback`. Status deteksi bisa `ready`, `disabled`, atau `unavailable`.
 
 ~~~http
 GET /v1/health/ready
 ~~~
 
-Runs a database readiness query. It does not prove that future model-serving infrastructure is ready.
+Menjalankan query kesiapan database. Ini tidak membuktikan layanan model berikutnya siap.
 
-## Capabilities
+## Kapabilitas
 
 ~~~http
 GET /v1/capabilities
 ~~~
 
-Reports technical features, active native compute engine, `native_capabilities`, `detection_enabled`, `detection_engine`, `detection_model`, `detection_status`, `detection_reason`, `extended_cv_metrics`, `perceptual_hash_kernel`, rate-limiting state, analysis version, clinical model-registry state, and explicitly disabled diagnosis and treatment capabilities.
+Melaporkan fitur teknis, mesin native aktif, `native_capabilities`, `detection_enabled`, `detection_engine`, `detection_model`, `detection_status`, `detection_reason`, status pembatas laju, versi analisis, status registri model, dan kapabilitas diagnosis serta pengobatan yang dimatikan.
 
-## Create an observation
+`native_capabilities` berisi fungsi native yang tersedia: `vision_metrics`, `extended_metrics`, dan `histogram_summary`. Dua field lama `extended_cv_metrics` dan `perceptual_hash_kernel` sudah dihapus di 0.1.8-smaga karena hanya mengulang informasi yang sama.
+
+## Buat observasi
 
 ~~~bash
 curl -X POST "http://localhost:8000/v1/observations" \
@@ -63,69 +69,69 @@ curl -X POST "http://localhost:8000/v1/observations" \
   -F "file=@sample-image.jpg"
 ~~~
 
-The response includes an observation ID, timestamp, anatomical site code, decoded image dimensions, technical capture metrics, quality signals, quality score, perceptual hash, analysis version, and YOLO26 detections.
+Respons memuat ID observasi, waktu, kode lokasi, dimensi gambar, metrik kualitas, sinyal kualitas, skor, hash perseptual, versi analisis, dan deteksi YOLO26.
 
-Metric fields:
+Field metrik:
 
-| Field | Meaning |
+| Field | Arti |
 |---|---|
-| `brightness_mean` | Mean Rec. 709 luminance on the analysis thumbnail, 0–255 |
-| `contrast_stddev` | Standard deviation of luminance |
-| `edge_strength_mean` | Mean Sobel gradient magnitude |
-| `sharpness_laplacian` | Variance of the 4-neighbour Laplacian |
-| `edge_density` | Fraction of interior pixels with gradient magnitude at least 32 |
-| `colorfulness` | Hasler-Süsstrunk colourfulness statistic |
-| `luminance_entropy` | Shannon entropy of the 256-bin luminance histogram, in bits |
-| `shadow_clip_ratio` | Fraction of pixels with rounded luminance below 8 |
-| `highlight_clip_ratio` | Fraction of pixels with rounded luminance above 247 |
-| `quality_score` | Technical capture-quality score, 0–100 |
-| `perceptual_hash` | 16 hexadecimal characters from a 64-bit dHash |
-| `analysis_version` | Current pipeline identifier, `cv-3` |
+| `brightness_mean` | Rata-rata luminans Rec. 709 pada thumbnail analisis, 0–255 |
+| `contrast_stddev` | Simpangan baku luminans |
+| `edge_strength_mean` | Rata-rata besar gradien Sobel |
+| `sharpness_laplacian` | Varians Laplacian 4 tetangga |
+| `edge_density` | Porsi piksel dalam dengan gradien minimal 32 |
+| `colorfulness` | Statistik colorfulness Hasler-Süsstrunk |
+| `luminance_entropy` | Entropi Shannon histogram luminans 256 bin, dalam bit |
+| `shadow_clip_ratio` | Porsi piksel dengan luminans terbulat di bawah 8 |
+| `highlight_clip_ratio` | Porsi piksel dengan luminans terbulat di atas 247 |
+| `quality_score` | Skor kualitas tangkapan teknis, 0–100 |
+| `perceptual_hash` | 16 karakter heksadesimal dari dHash 64 bit |
+| `analysis_version` | Versi pipeline, `cv-3` |
 
-Detection fields:
+Field deteksi:
 
-| Field | Meaning |
+| Field | Arti |
 |---|---|
-| `detections[].class_id` | Integer class identifier reported by the model |
-| `detections[].class_name` | Class label from the model metadata |
-| `detections[].confidence` | Detection confidence, 0–1 |
-| `detections[].bbox` | Normalized `[x_min, y_min, x_max, y_max]` between 0 and 1 relative to the decoded image |
+| `detections[].class_id` | ID kelas dari model |
+| `detections[].class_name` | Nama kelas dari metadata model |
+| `detections[].confidence` | Keyakinan deteksi, 0–1 |
+| `detections[].bbox` | `[x_min, y_min, x_max, y_max]` ternormalisasi 0–1 terhadap gambar asli |
 
-Detections are technical model outputs only. The default `yolo26n.pt` model is trained on COCO and does not detect nail conditions.
+Setiap nilai `bbox` divalidasi harus di antara 0 dan 1. Deteksi adalah keluaran model teknis. Model bawaan `yolo26n.pt` dilatih di COCO dan tidak mendeteksi gangguan kuku.
 
-If `SCOPE_YOLO_ENABLED=true` and the model cannot load or process the image, the endpoint returns `503` with a safe error message. Use `/v1/health/live` or `/v1/capabilities` to inspect `detection_status` and `detection_reason`.
+Kalau `SCOPE_YOLO_ENABLED=true` dan model gagal dimuat atau memproses gambar, endpoint membalas `503` dengan pesan aman. Cek `detection_status` dan `detection_reason` di `/v1/health/live` atau `/v1/capabilities`.
 
-Quality signal values: `low_resolution`, `underexposed`, `overexposed`, `low_contrast`, `blurry`, `flat_texture`, `shadow_clipping`, `highlight_clipping`, and `uneven_illumination`. The gate is `basic_checks_passed` when no signal is present and `recapture_recommended` otherwise.
+Nilai sinyal kualitas: `low_resolution`, `underexposed`, `overexposed`, `low_contrast`, `blurry`, `flat_texture`, `shadow_clipping`, `highlight_clipping`, dan `uneven_illumination`. Gate bernilai `basic_checks_passed` bila tidak ada sinyal dan `recapture_recommended` bila ada.
 
-The filename and client MIME header are not trusted. Binary signatures are checked before decoding. Only JPEG, PNG, and WebP are accepted. Animated or multi-frame files, format mismatches, oversized files, and images above the decoded-pixel limit are rejected.
+Nama berkas dan header MIME dari klien tidak dipercaya. Tanda tangan biner dicek sebelum decode. Hanya JPEG, PNG, dan WebP yang diterima. Berkas animasi atau multi-frame, format yang tidak cocok, berkas kebesaran, dan gambar di atas batas piksel ditolak.
 
-Each observation also stores a document of extended technical measurements: tone shape, histogram summaries, noise estimate, blockiness, corner statistics, LBP and GLCM texture features, hue statistics, and dHash/aHash descriptors. These values are technical capture heuristics only.
+Setiap observasi juga menyimpan dokumen pengukuran lanjutan: bentuk tonal, ringkasan histogram, estimasi noise, blockiness, statistik sudut, fitur tekstur LBP dan GLCM, statistik hue, serta dHash dan aHash. Semua itu heuristik tangkapan teknis.
 
-Original image bytes are not persisted.
+Byte gambar asli tidak disimpan.
 
-## List observations
+## Daftar observasi
 
 ~~~http
 GET /v1/observations?site_code=left_thumb&limit=50&offset=0
 Authorization: Bearer YOUR_ACCESS_TOKEN
 ~~~
 
-Only records associated with the authenticated token subject are returned.
+Hanya catatan milik subjek token yang dikembalikan.
 
-## Site-specific timeline
+## Lini masa per lokasi
 
 ~~~http
 GET /v1/observations/timeline?site_code=left_thumb&limit=50
 Authorization: Bearer YOUR_ACCESS_TOKEN
 ~~~
 
-The timeline is sorted oldest to newest. `brightness_delta` and `contrast_delta` compare technical image properties between captures. `perceptual_distance` is the Hamming distance (0–64) between consecutive perceptual hashes. These are not medical progression scores.
+Lini masa diurutkan dari tertua ke terbaru. `brightness_delta` dan `contrast_delta` membandingkan sifat teknis antara dua tangkapan. `perceptual_distance` adalah jarak Hamming (0–64) antara hash perseptual berurutan. Ini bukan skor perkembangan medis.
 
-## Read one observation
+## Baca satu observasi
 
 ~~~http
 GET /v1/observations/OBSERVATION_UUID
 Authorization: Bearer YOUR_ACCESS_TOKEN
 ~~~
 
-A record belonging to another subject is indistinguishable from a missing record and returns 404.
+Catatan milik subjek lain dianggap tidak ada dan dibalas 404.

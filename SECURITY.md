@@ -1,41 +1,41 @@
-# Security policy
+# Kebijakan keamanan
 
-## Scope
+## Cakupan
 
-Security reports are accepted for the current default branch of Scope 0.1.7-eta.
+Laporan keamanan diterima untuk branch utama Scope 0.1.8-smaga.
 
-## Reporting
+## Pelaporan
 
-Do not publish exploit details, patient information, access tokens, private images, or database dumps in public issues. Use GitHub private vulnerability reporting when available, or contact the repository owner through a private channel.
+Jangan menulis detail eksploit, data pasien, token akses, gambar privat, atau dump database di issue publik. Pakai pelaporan kerentanan privat GitHub bila tersedia, atau hubungi pemilik repositori lewat jalur privat.
 
-Include the affected commit, component, impact, and a minimal reproduction that contains no personal or medical data.
+Sertakan commit yang terdampak, komponen, dampak, dan langkah reproduksi minimal tanpa data pribadi atau medis.
 
-## Current safeguards
+## Perlindungan saat ini
 
-- Upload byte, decoded-pixel, analysis-edge, and inspection-concurrency limits.
-- Binary signature sniffing before decoding, content-based Pillow verification, and rejection of frames that do not match the detected format.
-- Decompression-bomb warning handling and rejection of multi-frame or animated images.
-- JWT signature, issuer, audience, role, time-claim, and maximum-lifetime validation with a single permitted algorithm.
-- Subject-scoped record access; foreign-subject records return 404.
-- HMAC-SHA256 image fingerprints with constant-time verification and a dedicated secret.
-- Perceptual dHash and aHash metadata restricted to the owning subject, with input validation in the Hamming-distance comparison.
-- No raw-image persistence in the current API.
-- CPU-heavy image processing and YOLO26 inference dispatched through a bounded worker-thread semaphore, with a lock serializing model prediction.
-- Token-bucket rate limiting with bounded key memory, `Retry-After`, and rate-limit response headers.
-- Request correlation IDs, structured JSON logs, and hardened security response headers, including production HSTS.
-- Database audit events for observation creation.
-- Bounded PostgreSQL connection-pool settings and engine disposal on shutdown.
-- Non-root container execution, read-only container filesystem, dropped Linux capabilities, and no-new-privileges.
-- Secrets provided through environment configuration.
-- Clinical model-artifact path confinement, size limits, and streamed digest verification.
-- CI with read-only repository permissions and no automated commits or bots.
+- Batas ukuran unggahan, piksel terdecode, tepi analisis, dan inspeksi bersamaan.
+- Pemeriksaan tanda tangan biner sebelum decode, verifikasi Pillow berbasis isi, dan penolakan frame yang tidak cocok dengan format terdeteksi.
+- Peringatan decompression bomb diperlakukan sebagai error. Gambar multi-frame dan animasi ditolak.
+- Validasi JWT: tanda tangan, issuer, audience, peran, klaim waktu, dan umur maksimal token dengan satu algoritma.
+- Akses catatan dibatasi per subjek. Catatan subjek lain dibalas 404.
+- Sidik jari HMAC-SHA256 dengan rahasia khusus. Fungsi verifikasi waktu-konstan yang tidak terpakai sudah dihapus di 0.1.8-smaga.
+- Hash perseptual dHash dan aHash hanya untuk subjek pemilik. Input jarak Hamming divalidasi.
+- Tidak ada penyimpanan gambar asli di API saat ini.
+- Decode gambar dan inferensi YOLO26 dikirim lewat semaphore thread pool. Prediksi model diserialkan dengan kunci.
+- Pembatas laju token bucket dengan memori kunci terbatas, `Retry-After`, dan header batas laju.
+- ID korelasi permintaan, log JSON terstruktur, dan header keamanan lengkap termasuk HSTS di produksi. Respons besar dikompres dengan GZip bila diminta klien.
+- Audit database untuk pembuatan observasi.
+- Pool koneksi PostgreSQL terbatas dengan LIFO, pre-ping, dan recycle. Engine dibuang saat shutdown.
+- Container non-root, filesystem baca-saja, kapabilitas Linux dilepas, dan `no-new-privileges`.
+- Rahasia diberikan lewat environment.
+- Registri model mengurung jalur artefak, membatasi ukuran, dan memverifikasi digest bertahap.
+- CI hanya punya izin baca dan tidak membuat commit atau menjalankan bot.
 
-## Model-file security
+## Keamanan berkas model
 
-YOLO26 weights are loaded by Ultralytics and PyTorch. Only load trusted model files from a controlled path. Do not accept model paths from API clients; the model path is operator configuration only. Keep custom weights outside Git, record their source and digest, and review them before deployment. The default `yolo26n.pt` is downloaded by Ultralytics from the official release assets on first use.
+YOLO26 dimuat oleh Ultralytics dan PyTorch. Hanya muat berkas model tepercaya dari jalur yang dikendalikan operator. Jangan menerima jalur model dari klien; jalur model hanya konfigurasi operator. Simpan bobot di luar Git, catat sumber dan digest-nya, lalu tinjau sebelum deploy. `yolo26n.pt` bawaan diunduh Ultralytics dari aset rilis resmi saat pertama dipakai.
 
-## Deployment requirements
+## Syarat deployment
 
-This project is not approved for clinical use and is not a fully hardened medical-data platform. Before handling real user or health information, add and review a production identity provider, key rotation, rate limiting at the edge, database encryption and backup controls, dependency and container scanning, operational alerting, retention and deletion controls, and an incident-response process.
+Proyek ini belum disetujui untuk pemakaian klinis dan belum menjadi platform data medis yang tervalidasi penuh. Sebelum menangani data pengguna atau data kesehatan nyata, tambahkan dan tinjau penyedia identitas produksi, rotasi kunci, pembatas laju di tepi, enkripsi dan backup database, pemindaian dependensi dan container, peringatan operasional, kontrol retensi dan penghapusan, serta proses respons insiden.
 
-Never commit .env files, private datasets, trained weights with restricted licences, or user images.
+Jangan pernah commit berkas `.env`, dataset privat, bobot berlisensi terbatas, atau gambar pengguna.

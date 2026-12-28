@@ -1,14 +1,14 @@
-# Development guide
+# Panduan pengembangan
 
-## Requirements
+## Kebutuhan
 
 - Python 3.15
-- PostgreSQL for production-like development
-- Rust 1.101.0 and a C build toolchain for the native extension
-- Ultralytics YOLO26 through the `ultralytics` package
-- Docker for the production-like container workflow
+- PostgreSQL untuk pengembangan mirip produksi
+- Rust 1.101.0 dan toolchain build C untuk ekstensi native
+- Ultralytics YOLO26 lewat paket `ultralytics`
+- Docker bila ingin mencoba alur container
 
-## Install
+## Pemasangan
 
 ~~~bash
 python -m venv .venv
@@ -18,41 +18,41 @@ python -m pip install -e ".[dev]"
 cp .env.example .env
 ~~~
 
-Set fresh JWT and fingerprint secrets before starting the service. Use different values for the two settings.
+Isi rahasia JWT dan sidik jari dengan nilai baru yang berbeda. Jangan pakai nilai contoh.
 
-The `ultralytics` dependency installs PyTorch and OpenCV. On a CPU-only development machine, install the CPU PyTorch wheels before `pip install -e ".[dev]"`:
+Paket `ultralytics` ikut memasang PyTorch dan OpenCV. Di mesin tanpa GPU, pasang wheel PyTorch CPU lebih dulu:
 
 ~~~bash
 python -m pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
 ~~~
 
-On a minimal Linux system, OpenCV also needs the runtime libraries `libgl1`, `libglib2.0-0`, and `libxcb1`. The production Docker image installs them and uses CPU PyTorch.
+Di Linux minimal, OpenCV butuh pustaka `libgl1`, `libglib2.0-0`, dan `libxcb1`. Image Docker produksi sudah memasangnya.
 
 ## Database
 
-Create a PostgreSQL database using the connection URL configured by `SCOPE_DATABASE_URL` for production-like work. For local work, the default SQLite URL is accepted. Apply migrations:
+Pakai URL PostgreSQL di `SCOPE_DATABASE_URL` untuk pekerjaan mirip produksi. Untuk lokal, URL SQLite bawaan cukup. Jalankan migrasi:
 
 ~~~bash
 alembic upgrade head
 ~~~
 
-Inspect migration history:
+Lihat riwayat migrasi:
 
 ~~~bash
 alembic history
 ~~~
 
-Migration `0003_scope_alpha_vision` adds the computer-vision metrics, perceptual hash, analysis version, advanced metric details, and the subject/perceptual-hash index. Migration `0004_scope_yolo_detection` adds the `detections` JSON column.
+Migrasi `0003_scope_alpha_vision` menambah metrik computer vision, hash perseptual, versi analisis, metrik lanjutan, dan indeks hash per subjek. Migrasi `0004_scope_yolo_detection` menambah kolom JSON `detections`.
 
-## Run the service
+## Menjalankan layanan
 
 ~~~bash
 uvicorn scope_backend.main:app --reload
 ~~~
 
-On the first request with `SCOPE_YOLO_MODEL_PATH=yolo26n.pt`, Ultralytics downloads the official pretrained weights to the working directory. To use custom nail weights, place them under `models/` (ignored by Git) and set `SCOPE_YOLO_MODEL_PATH=models/nail-yolo26.pt`.
+Pada permintaan pertama dengan `SCOPE_YOLO_MODEL_PATH=yolo26n.pt`, Ultralytics mengunduh bobot resmi ke direktori kerja. Untuk bobot kuku sendiri, taruh di `models/` (diabaikan Git) lalu setel `SCOPE_YOLO_MODEL_PATH=models/nail-yolo26.pt`.
 
-## Quality checks
+## Pemeriksaan kualitas
 
 ~~~bash
 ruff check .
@@ -64,15 +64,15 @@ cargo test --manifest-path rust/Cargo.toml --release
 alembic upgrade head
 ~~~
 
-The Makefile exposes the local verification sequence:
+Atau jalankan semuanya:
 
 ~~~bash
 make verify
 ~~~
 
-## Native Rust extension
+## Ekstensi native Rust
 
-Build the extension library and install it into the active Python environment:
+Bangun pustaka lalu pasang ke lingkungan Python aktif:
 
 ~~~bash
 cargo build --manifest-path rust/Cargo.toml --release
@@ -80,44 +80,48 @@ python scripts/install_native.py
 pytest tests/test_compute.py tests/test_extended_compute.py
 ~~~
 
-The Python fallback remains available when the native extension is not installed. The production Docker build compiles and installs the native module automatically.
+Fallback Python tetap jalan kalau ekstensi native belum terpasang. Build Docker produksi mengompilasi dan memasang modul native otomatis.
 
-## Native Rust modules
+Modul Rust ada di `rust/src`: `stats`, `image`, `filter`, `color`, `texture`, `edges`, `descriptor`, `quality`, `vision`, dan `pipeline`. Tiap modul punya tes sendiri. Versi 0.1.8-smaga membuang modul yang tidak dipakai pipeline sehingga tes Rust tinggal 41.
 
-The Rust crate is organised under `rust/src` into `stats`, `image`, `filter`, `color`, `texture`, `edges`, `descriptor`, `quality`, `vision`, and `pipeline`. Each module owns its unit tests. The Python adapter `src/scope_backend/compute/native.py` validates shapes and exposes typed results; `fallback.py` provides the equivalent pure-Python extended metrics and histogram summary.
+Tiga binding yang diekspor:
 
-The `histogram_summary` binding returns shadow clipping ratio, highlight clipping ratio, 256-bin luminance entropy, median, and 5th/95th percentiles.
+- `vision_metrics` mengembalikan 13 metrik dasar.
+- `extended_metrics` mengembalikan 22 metrik lanjutan, dHash, dan aHash.
+- `histogram_summary` mengembalikan rasio klip bayangan, rasio klip sorotan, entropi 256 bin, median, dan persentil 5/95.
 
-## YOLO26 detection
+Adaptor Python di `src/scope_backend/compute/native.py` memvalidasi bentuk hasil. `fallback.py` menyediakan versi Python yang setara.
 
-Detection lives in `src/scope_backend/ml/yolo.py`.
+## Deteksi YOLO26
 
-- `YoloDetector` loads the model lazily, runs prediction under a lock, normalizes bounding boxes to 0–1, sorts by confidence, and caps results at `SCOPE_YOLO_MAX_DETECTIONS`.
-- `get_yolo_detector` caches detector instances per configuration tuple.
-- `YoloDetector.status()` reports `ready`, `disabled`, or `unavailable` without downloading weights.
-- Unit tests in `tests/test_yolo_detection.py` replace the Ultralytics model factory with a fake model, so they do not need weights or a GPU.
-- To check a real model locally, use a trusted weight file and a CPU PyTorch install. Do not commit weights.
+Kode deteksi ada di `src/scope_backend/ml/yolo.py`.
 
-## Machine-learning boundary
+- `YoloDetector` memuat model secara malas, menjalankan prediksi di bawah kunci, menormalkan kotak ke 0–1, mengurutkan berdasarkan keyakinan, dan membatasi jumlah hasil.
+- `get_yolo_detector` menyimpan satu detektor per kombinasi konfigurasi.
+- `status()` melaporkan `ready`, `disabled`, atau `unavailable` tanpa mengunduh bobot.
+- Tes di `tests/test_yolo_detection.py` memakai model palsu, jadi tidak butuh bobot atau GPU.
+- Untuk mencoba model asli, pakai berkas bobot tepercaya dan PyTorch CPU. Jangan commit bobot.
 
-No trained clinical model weights are included and no disease inference is enabled. The optional clinical registry checks artifact integrity and blocks unapproved models. YOLO26 detections are technical object detections only. Do not add clinical checkpoints, private datasets, API credentials, or patient images.
+## Batas machine learning
 
-## Configuration
+Tidak ada bobot klinis yang disertakan dan tidak ada inferensi penyakit yang aktif. Registri model memeriksa integritas artefak dan memblokir model yang belum disetujui. Deteksi YOLO26 hanya objek teknis. Jangan menambah checkpoint klinis, dataset privat, kredensial API, atau foto pasien.
 
-All environment variables use the `SCOPE_` prefix. The authoritative list is in `.env.example` and the `Settings` class in `src/scope_backend/config.py`. Detection and inspection settings:
+## Konfigurasi
 
-| Variable | Default | Purpose |
+Semua variabel lingkungan memakai awalan `SCOPE_`. Daftar lengkap ada di `.env.example` dan kelas `Settings` di `src/scope_backend/config.py`.
+
+| Variabel | Bawaan | Fungsi |
 |---|---|---|
-| `SCOPE_YOLO_ENABLED` | `true` | Enable YOLO26 detection during observation creation |
-| `SCOPE_YOLO_MODEL_PATH` | `yolo26n.pt` | Official model name or local path to trusted YOLO26 weights |
-| `SCOPE_YOLO_CONFIDENCE` | `0.25` | Minimum detection confidence |
-| `SCOPE_YOLO_IMAGE_SIZE` | `640` | Inference image size passed to Ultralytics |
-| `SCOPE_YOLO_DEVICE` | empty | Optional Ultralytics device, for example `cpu` or `0` |
-| `SCOPE_YOLO_MAX_DETECTIONS` | `100` | Maximum detections returned per image |
-| `SCOPE_VISION_ANALYSIS_MAX_EDGE` | `1024` | Maximum thumbnail edge for computer-vision analysis |
-| `SCOPE_INSPECTION_CONCURRENCY_LIMIT` | `4` | Maximum concurrent worker-thread inspections |
-| `SCOPE_RATE_LIMIT_ENABLED` | `true` | Enable per-client token-bucket limiting |
-| `SCOPE_RATE_LIMIT_REQUESTS` | `120` | Bucket capacity per window |
-| `SCOPE_RATE_LIMIT_WINDOW_SECONDS` | `60` | Token refill window |
-| `SCOPE_JWT_MAX_LIFETIME_SECONDS` | `86400` | Maximum permitted token lifetime |
-| `SCOPE_MODEL_MANIFEST_PATH` | empty | Optional clinical model manifest checked by the registry |
+| `SCOPE_YOLO_ENABLED` | `true` | Aktifkan deteksi YOLO26 saat membuat observasi |
+| `SCOPE_YOLO_MODEL_PATH` | `yolo26n.pt` | Nama model resmi atau jalur bobot tepercaya |
+| `SCOPE_YOLO_CONFIDENCE` | `0.25` | Ambang keyakinan minimum |
+| `SCOPE_YOLO_IMAGE_SIZE` | `640` | Ukuran gambar inferensi untuk Ultralytics |
+| `SCOPE_YOLO_DEVICE` | kosong | Perangkat Ultralytics, misalnya `cpu` atau `0` |
+| `SCOPE_YOLO_MAX_DETECTIONS` | `100` | Jumlah deteksi maksimal per gambar |
+| `SCOPE_VISION_ANALYSIS_MAX_EDGE` | `1024` | Tepi maksimal thumbnail analisis |
+| `SCOPE_INSPECTION_CONCURRENCY_LIMIT` | `4` | Inspeksi bersamaan maksimal |
+| `SCOPE_RATE_LIMIT_ENABLED` | `true` | Aktifkan pembatas laju token bucket |
+| `SCOPE_RATE_LIMIT_REQUESTS` | `120` | Kapasitas bucket per jendela |
+| `SCOPE_RATE_LIMIT_WINDOW_SECONDS` | `60` | Jendela pengisian token |
+| `SCOPE_JWT_MAX_LIFETIME_SECONDS` | `86400` | Umur token maksimal |
+| `SCOPE_MODEL_MANIFEST_PATH` | kosong | Manifes model klinis opsional untuk registri |

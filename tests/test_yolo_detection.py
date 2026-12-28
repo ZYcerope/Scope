@@ -62,7 +62,11 @@ def _encode_png(size: tuple[int, int] = (64, 64)) -> bytes:
     return output.getvalue()
 
 
-def test_missing_local_model_reports_unavailable(tmp_path) -> None:
+def test_missing_local_model_reports_unavailable(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        "scope_backend.ml.yolo.importlib.util.find_spec",
+        lambda name: object(),
+    )
     detector = YoloDetector(model_path=str(tmp_path / "missing-yolo26.pt"))
     status = detector.status()
     assert status.state == "unavailable"

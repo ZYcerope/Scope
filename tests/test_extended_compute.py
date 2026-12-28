@@ -2,10 +2,8 @@ import pytest
 
 from scope_backend.compute import (
     extended_metrics,
-    hash_hamming_distance,
     histogram_summary,
     native_capabilities,
-    perceptual_hash_native,
 )
 
 
@@ -61,19 +59,11 @@ def test_native_and_python_extended_metrics_agree() -> None:
     assert native.ahash == ahash
 
 
-def test_native_perceptual_hash_modes_match() -> None:
-    pixels = _structured_rgb()
-    dhash = perceptual_hash_native(pixels, 32, 24)
-    assert dhash == extended_metrics(pixels, 32, 24).dhash
-    assert hash_hamming_distance(dhash, dhash) == 0
-    assert hash_hamming_distance("0000000000000000", "ffffffffffffffff") == 64
-
-
 def test_native_capabilities_are_reported() -> None:
     capabilities = native_capabilities()
-    assert "vision_metrics" in capabilities
-    if extended_metrics is not None:
-        assert isinstance(capabilities, tuple)
+    assert set(capabilities) <= {"vision_metrics", "extended_metrics", "histogram_summary"}
+    if capabilities:
+        assert "vision_metrics" in capabilities
 
 
 def test_histogram_summary_reports_entropy_and_clipping() -> None:

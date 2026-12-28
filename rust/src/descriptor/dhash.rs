@@ -21,11 +21,6 @@ pub fn dhash_hex(plane: &LumaPlane) -> String {
     format!("{:016x}", dhash_bits(plane))
 }
 
-pub fn dhash_from_rgb(pixels: &[u8], width: usize, height: usize) -> String {
-    let plane = LumaPlane::from_rgb(pixels, width, height);
-    dhash_hex(&plane)
-}
-
 #[cfg(test)]
 mod tests {
     use super::{dhash_bits, dhash_hex};

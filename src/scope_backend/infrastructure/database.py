@@ -20,6 +20,7 @@ def _session_factory(database_url: str) -> async_sessionmaker[AsyncSession]:
         engine = create_async_engine(
             database_url,
             pool_pre_ping=True,
+            pool_use_lifo=True,
             pool_recycle=settings.database_pool_recycle_seconds,
             pool_size=settings.database_pool_size,
             max_overflow=settings.database_max_overflow,
@@ -29,6 +30,7 @@ def _session_factory(database_url: str) -> async_sessionmaker[AsyncSession]:
         engine = create_async_engine(
             database_url,
             pool_pre_ping=True,
+            pool_use_lifo=True,
             pool_recycle=settings.database_pool_recycle_seconds,
         )
     _engine_cache[database_url] = engine

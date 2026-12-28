@@ -2,9 +2,7 @@ use crate::image::plane::LumaPlane;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CornerSummary {
-    pub corner_count: u64,
     pub corner_ratio: f64,
-    pub mean_response: f64,
     pub maximum_response: f64,
 }
 
@@ -20,7 +18,6 @@ pub fn corner_summary(plane: &LumaPlane) -> CornerSummary {
     }
     let kappa = 0.04;
     let threshold = 1.0;
-    let mut response_sum = 0.0;
     let mut response_count = 0_u64;
     let mut corner_count = 0_u64;
     let mut maximum = 0.0_f64;
@@ -43,7 +40,6 @@ pub fn corner_summary(plane: &LumaPlane) -> CornerSummary {
         iyy /= count;
         ixy /= count;
         let response = harris_response(ixx, iyy, ixy, kappa);
-        response_sum += response;
         response_count += 1;
         if response > maximum {
             maximum = response;
@@ -56,9 +52,7 @@ pub fn corner_summary(plane: &LumaPlane) -> CornerSummary {
         return CornerSummary::default();
     }
     CornerSummary {
-        corner_count,
         corner_ratio: corner_count as f64 / response_count as f64,
-        mean_response: response_sum / response_count as f64,
         maximum_response: maximum,
     }
 }
@@ -81,7 +75,7 @@ mod tests {
             samples: vec![0.5; 64],
         };
         let summary = corner_summary(&plane);
-        assert_eq!(summary.corner_count, 0);
-        assert!(summary.mean_response.abs() < 0.0001);
+        assert_eq!(summary.corner_ratio, 0.0);
+        assert!(summary.maximum_response.abs() < 0.0001);
     }
 }

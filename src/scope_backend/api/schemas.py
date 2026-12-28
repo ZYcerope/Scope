@@ -1,17 +1,19 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from scope_backend.domain.observation import NailSite
 
+UnitInterval = Annotated[float, Field(ge=0.0, le=1.0)]
+
 
 class DetectionResponse(BaseModel):
     class_id: int = Field(ge=0)
     class_name: str = Field(min_length=1, max_length=128)
     confidence: float = Field(ge=0.0, le=1.0)
-    bbox: list[float] = Field(min_length=4, max_length=4)
+    bbox: list[UnitInterval] = Field(min_length=4, max_length=4)
 
 
 class ObservationResponse(BaseModel):
@@ -63,8 +65,6 @@ class CapabilitiesResponse(BaseModel):
     detection_model: str
     detection_status: str
     detection_reason: str
-    extended_cv_metrics: bool
-    perceptual_hash_kernel: bool
     rate_limiting: bool
     analysis_version: str
     model_inference: str

@@ -1,54 +1,54 @@
-# Clinical safety and intended use
+# Keselamatan klinis dan tujuan penggunaan
 
-## Intended use in 0.1.7-eta
+## Tujuan penggunaan di 0.1.8-smaga
 
-Scope is a research-stage technical backend. It accepts an image for integrity checks, runs a YOLO26 object detector, computes computer-vision capture-quality metrics, records observation metadata, and supports a site-specific technical timeline.
+Scope adalah backend teknis tahap riset. Layanan menerima gambar untuk dicek integritasnya, menjalankan detektor objek YOLO26, menghitung metrik kualitas tangkapan, mencatat metadata observasi, dan menyediakan lini masa teknis per lokasi kuku.
 
-It does not interpret clinical meaning.
+Scope tidak menafsirkan makna klinis.
 
-The service must not be represented as a diagnostic device, a substitute for a qualified clinician, a tool that confirms or rules out a nail disorder, a source of medication or treatment instructions, or a clinically validated model.
+Layanan ini tidak boleh disebut alat diagnosis, pengganti klinisi, alat yang memastikan atau menyingkirkan gangguan kuku, sumber obat atau pengobatan, atau model yang sudah tervalidasi klinis.
 
-The API capability response explicitly reports that disease diagnosis and treatment recommendations are disabled.
+Respons kapabilitas API menyatakan dengan jelas bahwa diagnosis penyakit dan rekomendasi pengobatan dimatikan.
 
-## Technical image signals and detections
+## Sinyal gambar dan deteksi
 
-Brightness, contrast, edge strength, sharpness, edge density, colourfulness, entropy, clipping ratios, exposure balance, perceptual distance, and the quality score describe image capture properties. They are not disease features and must not be converted into medical scores without a separate validated research protocol.
+Kecerahan, kontras, kekuatan tepi, ketajaman, kepadatan tepi, colorfulness, entropi, rasio klip, keseimbangan eksposur, jarak perseptual, dan skor kualitas menjelaskan sifat tangkapan. Nilai itu bukan fitur penyakit dan tidak boleh diubah menjadi skor medis tanpa protokol riset tervalidasi yang terpisah.
 
-YOLO26 detections report object class, confidence, and a bounding box. The default `yolo26n.pt` model is a general COCO object detector, not a nail-disorder classifier. A custom nail-detection model would still output technical detections, not diagnoses, until it passes separate clinical validation.
+Deteksi YOLO26 melaporkan kelas objek, keyakinan, dan kotak pembatas. Model bawaan `yolo26n.pt` adalah detektor objek COCO umum, bukan pengklasifikasi gangguan kuku. Model deteksi kuku buatan sendiri pun tetap menghasilkan deteksi teknis, bukan diagnosis, sampai lolos validasi klinis terpisah.
 
-A low-resolution, underexposed, overexposed, low-contrast, blurred, flat, clipped, or unevenly illuminated image can be marked for recapture. Passing these checks does not mean that the photograph is clinically adequate.
+Gambar yang resolusinya rendah, gelap, terlalu terang, kontrasnya rendah, kabur, datar, terpotong, atau pencahayaannya tidak rata bisa ditandai untuk diambil ulang. Lolos pemeriksaan ini belum berarti foto layak secara klinis.
 
-## Why caution is necessary
+## Kenapa harus hati-hati
 
-A 2026 prospective study comparing general-purpose AI systems with medical experts for nail-disorder diagnosis reported low diagnostic reliability for the evaluated general-purpose systems. A 2026 review of AI-enabled nail-health research also identified small datasets, limited external validation, and gaps in representation across skin tones and nail morphologies.
+Studi prospektif 2026 yang membandingkan sistem AI umum dengan ahli medis untuk diagnosis gangguan kuku melaporkan keandalan diagnosis yang rendah pada sistem AI umum yang diuji. Tinjauan riset kesehatan kuku berbasis AI tahun 2026 juga menyebut dataset kecil, validasi eksternal terbatas, dan keterwakilan warna kulit serta bentuk kuku yang belum memadai.
 
-These findings make it inappropriate to expose an unvalidated classifier as a consumer-facing diagnostic endpoint.
+Temuan itu membuat classifier yang belum tervalidasi tidak pantas dipasang sebagai endpoint diagnosis untuk konsumen.
 
-## Requirements before any diagnostic model is enabled
+## Syarat sebelum model diagnosis diaktifkan
 
-1. Define a narrow intended-use statement and the target population.
-2. Establish lawful data provenance and permitted-use records.
-3. Obtain expert-confirmed reference labels and document reviewer qualifications.
-4. Separate training, tuning, and evaluation at patient level.
-5. Measure sensitivity, specificity, predictive values, calibration, confidence intervals, and failure modes.
-6. Evaluate across clinically relevant subgroups and imaging conditions.
-7. Perform external validation using independent data.
-8. Define abstention for low-quality, uncertain, and out-of-distribution cases.
-9. Obtain review from qualified dermatology and clinical safety professionals.
-10. Complete privacy, security, human-factors, and jurisdiction-specific regulatory assessments.
-11. Define monitoring, rollback, incident reporting, and model-change control.
+1. Tetapkan pernyataan tujuan penggunaan yang sempit dan populasi sasaran.
+2. Pastikan asal data sah dan ada catatan izin penggunaan.
+3. Dapatkan label acuan yang dikonfirmasi ahli dan catat kualifikasi peninjaunya.
+4. Pisahkan data latih, tuning, dan evaluasi di tingkat pasien.
+5. Ukur sensitivitas, spesifisitas, nilai prediktif, kalibrasi, interval kepercayaan, dan mode kegagalan.
+6. Evaluasi subkelompok klinis dan kondisi pencitraan yang relevan.
+7. Lakukan validasi eksternal dengan data independen.
+8. Definisikan sikap abstain untuk kasus berkualitas rendah, tidak pasti, dan di luar distribusi.
+9. Minta telaah dari ahli dermatologi dan keselamatan klinis.
+10. Selesaikan telaah privasi, keamanan, human factors, dan regulasi sesuai yurisdiksi.
+11. Definisikan pemantauan, rollback, laporan insiden, dan kontrol perubahan model.
 
-## Consent and privacy
+## Izin dan privasi
 
-The observation endpoint requires a processing-consent flag and consent-version string. This is a technical control, not a legal determination that consent is sufficient in every jurisdiction.
+Endpoint observasi mewajibkan flag izin proses dan string versi izin. Ini kontrol teknis, bukan penentuan hukum bahwa izin cukup di semua yurisdiksi.
 
-This release does not retain source images. It stores a fingerprint, technical metadata, and detection results. Production use still requires a privacy impact assessment, retention schedule, deletion workflow, access audit, and reviewed identity system. Additional safeguards are necessary for minors and other vulnerable groups.
+Versi ini tidak menyimpan gambar sumber. Yang disimpan adalah sidik jari, metadata teknis, dan hasil deteksi. Pemakaian produksi tetap butuh penilaian dampak privasi, jadwal retensi, alur penghapusan, audit akses, dan sistem identitas yang sudah ditelaah. Perlindungan tambahan diperlukan untuk anak-anak dan kelompok rentan lain.
 
-## Human review
+## Telaah manusia
 
-Any future model output must disclose intended use, input quality, limitations, uncertainty, model version, training-data summary, and validation evidence. A qualified clinician must independently interpret any clinically relevant finding.
+Setiap keluaran model di masa depan harus mencantumkan tujuan penggunaan, kualitas masukan, keterbatasan, ketidakpastian, versi model, ringkasan data latih, dan bukti validasi. Klinisi yang berkompeten harus menafsirkan temuan klinis apa pun secara independen.
 
-## References
+## Referensi
 
 - [Human expertise or artificial intelligence? A prospective study on nail disorder diagnosis, npj Digital Medicine (2026)](https://www.nature.com/articles/s41746-026-02850-9)
 - [Reimagining Nail Health: The Next Frontier in Dermatologic Innovation (2026)](https://www.sciencedirect.com/science/article/pii/S2667026726000858)

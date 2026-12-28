@@ -3,12 +3,9 @@ from scope_backend.compute.native import (
     HistogramSummary,
     VisionMetrics,
     extended_metrics,
-    hash_hamming_distance,
     histogram_summary,
-    luminance_statistics,
     native_capabilities,
     native_engine,
-    perceptual_hash_native,
     vision_metrics,
 )
 
@@ -17,11 +14,8 @@ __all__ = [
     "HistogramSummary",
     "VisionMetrics",
     "extended_metrics",
-    "hash_hamming_distance",
     "histogram_summary",
-    "luminance_statistics",
     "native_capabilities",
     "native_engine",
-    "perceptual_hash_native",
     "vision_metrics",
 ]

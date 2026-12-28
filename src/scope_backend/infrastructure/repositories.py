@@ -73,7 +73,6 @@ class ObservationRepository:
         )
         self.session.add_all([record, audit])
         await self.session.commit()
-        await self.session.refresh(record)
         return record
 
     async def list_for_subject(

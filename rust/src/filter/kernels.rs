@@ -35,55 +35,12 @@ impl Kernel3x3 {
     }
 }
 
-pub const SOBEL_X: Kernel3x3 =
-    Kernel3x3::new([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]], 1.0);
-
-pub const SOBEL_Y: Kernel3x3 =
-    Kernel3x3::new([[-1.0, -2.0, -1.0], [0.0, 0.0, 0.0], [1.0, 2.0, 1.0]], 1.0);
-
-pub const SCHARR_X: Kernel3x3 = Kernel3x3::new(
-    [[-3.0, 0.0, 3.0], [-10.0, 0.0, 10.0], [-3.0, 0.0, 3.0]],
-    1.0,
-);
-
-pub const SCHARR_Y: Kernel3x3 = Kernel3x3::new(
-    [[-3.0, -10.0, -3.0], [0.0, 0.0, 0.0], [3.0, 10.0, 3.0]],
-    1.0,
-);
-
 pub const LAPLACIAN: Kernel3x3 =
     Kernel3x3::new([[0.0, 1.0, 0.0], [1.0, -4.0, 1.0], [0.0, 1.0, 0.0]], 1.0);
 
-pub const SHARPEN: Kernel3x3 =
-    Kernel3x3::new([[0.0, -1.0, 0.0], [-1.0, 5.0, -1.0], [0.0, -1.0, 0.0]], 1.0);
-
-pub const BOX_BLUR: Kernel3x3 =
-    Kernel3x3::new([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]], 9.0);
-
 #[cfg(test)]
 mod tests {
-    use super::{BOX_BLUR, Kernel3x3, LAPLACIAN, SOBEL_X};
-
-    #[test]
-    fn sobel_x_responds_to_vertical_step() {
-        let mut plane = vec![0.0_f32; 25];
-        for y in 0..5 {
-            for x in 2..5 {
-                plane[y * 5 + x] = 100.0;
-            }
-        }
-        let response = SOBEL_X.apply(&plane, 5, 5);
-        assert!(response[2 * 5 + 1].abs() > 0.0);
-        assert!(response[2 * 5 + 2].abs() > 0.0);
-        assert!(response[0].abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn box_blur_preserves_average_of_uniform_plane() {
-        let plane = vec![80.0_f32; 16];
-        let blurred = BOX_BLUR.apply(&plane, 4, 4);
-        assert!((blurred[5] - 80.0).abs() < 0.01);
-    }
+    use super::{Kernel3x3, LAPLACIAN};
 
     #[test]
     fn laplacian_responds_to_impulse() {

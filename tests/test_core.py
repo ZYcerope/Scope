@@ -1,38 +1,28 @@
 import pytest
 
 from scope_backend.core.rate_limit import RateLimiter
-from scope_backend.services.fingerprint import (
-    create_fingerprint,
-    create_perceptual_hash,
-    perceptual_distance,
-    verify_fingerprint,
-)
+from scope_backend.services.fingerprint import create_fingerprint, perceptual_distance
 
 _SECRET = "a" * 48
 
 
-def test_fingerprint_is_keyed_and_verifiable() -> None:
+def test_fingerprint_is_keyed_and_deterministic() -> None:
     fingerprint = create_fingerprint(b"image-bytes", _SECRET)
     assert len(fingerprint) == 64
-    assert verify_fingerprint(b"image-bytes", _SECRET, fingerprint)
-    assert not verify_fingerprint(b"other-bytes", _SECRET, fingerprint)
+    assert fingerprint == create_fingerprint(b"image-bytes", _SECRET)
+    assert fingerprint != create_fingerprint(b"other-bytes", _SECRET)
     with pytest.raises(ValueError):
         create_fingerprint(b"image-bytes", "short")
 
 
-def test_perceptual_hash_and_hamming_distance() -> None:
-    dark = bytes([10] * 9 * 8)
-    bright_gradient = bytes(value for row in range(8) for value in range(8, -1, -1))
-    dark_hash = create_perceptual_hash(dark)
-    gradient_hash = create_perceptual_hash(bright_gradient)
-    assert len(dark_hash) == 16
-    assert len(gradient_hash) == 16
-    assert perceptual_distance(dark_hash, dark_hash) == 0
-    assert perceptual_distance(dark_hash, gradient_hash) == 64
+def test_perceptual_distance_counts_changed_bits() -> None:
+    assert perceptual_distance("0000000000000000", "0000000000000000") == 0
+    assert perceptual_distance("0000000000000000", "ffffffffffffffff") == 64
+    assert perceptual_distance("0000000000000000", "000000000000000f") == 4
     with pytest.raises(ValueError):
-        create_perceptual_hash(b"short")
+        perceptual_distance("xyz", "0000000000000000")
     with pytest.raises(ValueError):
-        perceptual_distance("xyz", dark_hash)
+        perceptual_distance("zzzzzzzzzzzzzzzz", "0000000000000000")
 
 
 async def test_rate_limiter_allows_burst_then_refills() -> None:

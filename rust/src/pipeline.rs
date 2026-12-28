@@ -79,7 +79,7 @@ pub fn compute_extended_metrics(pixels: &[u8], width: usize, height: usize) -> E
     let texture = texture_features(&plane);
     let laplacian = summarize_laplacian(&plane);
     let colour = colour_summary(pixels);
-    let (entropy, _, _) = coarse_entropy(pixels);
+    let entropy = coarse_entropy(pixels);
     ExtendedMetrics {
         luminance_skewness: exposure.skewness,
         luminance_kurtosis: exposure.kurtosis,

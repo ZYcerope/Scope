@@ -35,6 +35,8 @@ from scope_backend.services.image_inspection import ImageInspectionError, ImageI
 
 router = APIRouter(prefix="/observations", tags=["observations"])
 
+_MULTIPART_OVERHEAD_BYTES = 262_144
+
 
 def _inspection_semaphore(request: Request, settings: Settings) -> asyncio.Semaphore:
     slots: asyncio.Semaphore | None = getattr(request.app.state, "inspection_slots", None)
@@ -56,6 +58,52 @@ def _yolo_detector(settings: Settings) -> YoloDetector | None:
     )
 
 
+def _require_fingerprint_key(settings: Settings) -> str:
+    key = settings.image_fingerprint_key.get_secret_value()
+    if len(key) < 32:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Image fingerprinting is not configured.",
+        )
+    return key
+
+
+def _validate_declared_length(request: Request, settings: Settings) -> None:
+    content_length = request.headers.get("content-length")
+    if content_length is None:
+        return
+    try:
+        declared_length = int(content_length)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The content-length header is invalid.",
+        ) from exc
+    if declared_length < 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The content-length header is invalid.",
+        )
+    if declared_length > settings.upload_max_bytes + _MULTIPART_OVERHEAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="The request exceeds the configured upload limit.",
+        )
+
+
+async def _read_upload(file: UploadFile, settings: Settings) -> bytes:
+    try:
+        content = await file.read(settings.upload_max_bytes + 1)
+    finally:
+        await file.close()
+    if len(content) > settings.upload_max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="The uploaded image exceeds the configured size limit.",
+        )
+    return content
+
+
 @router.post("", response_model=ObservationResponse, status_code=status.HTTP_201_CREATED)
 async def create_observation(
     request: Request,
@@ -73,36 +121,9 @@ async def create_observation(
             detail="Explicit processing consent is required.",
         )
 
-    content_length = request.headers.get("content-length")
-    if content_length is not None:
-        try:
-            declared_length = int(content_length)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="The content-length header is invalid.",
-            ) from exc
-        if declared_length < 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="The content-length header is invalid.",
-            )
-        if declared_length > settings.upload_max_bytes + 262_144:
-            raise HTTPException(
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                detail="The request exceeds the configured upload limit.",
-            )
-
-    try:
-        content = await file.read(settings.upload_max_bytes + 1)
-    finally:
-        await file.close()
-
-    if len(content) > settings.upload_max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail="The uploaded image exceeds the configured size limit.",
-        )
+    fingerprint_key = _require_fingerprint_key(settings)
+    _validate_declared_length(request, settings)
+    content = await _read_upload(file, settings)
 
     semaphore = _inspection_semaphore(request, settings)
     async with semaphore:
@@ -127,15 +148,7 @@ async def create_observation(
                 detail=str(exc),
             ) from exc
 
-    fingerprint_key = settings.image_fingerprint_key.get_secret_value()
-    if len(fingerprint_key) < 32:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Image fingerprinting is not configured.",
-        )
-
     fingerprint = create_fingerprint(content, fingerprint_key)
-    advanced_metrics: dict[str, float | int | str] = dict(inspection.advanced_metrics)
     record = await ObservationRepository(session).create(
         subject_id=principal.subject,
         request_id=request.state.request_id,
@@ -159,7 +172,7 @@ async def create_observation(
         highlight_clip_ratio=inspection.highlight_clip_ratio,
         perceptual_hash=inspection.perceptual_hash,
         analysis_version=inspection.analysis_version,
-        advanced_metrics=advanced_metrics,
+        advanced_metrics=dict(inspection.advanced_metrics),
         detections=[detection.as_dict() for detection in inspection.detections],
     )
     return ObservationResponse.model_validate(record)
@@ -186,10 +199,7 @@ async def observation_timeline(
                 "brightness_delta": round(record.brightness_mean - previous.brightness_mean, 3),
                 "contrast_delta": round(record.contrast_stddev - previous.contrast_stddev, 3),
             }
-            if (
-                len(record.perceptual_hash) == 16
-                and len(previous.perceptual_hash) == 16
-            ):
+            if len(record.perceptual_hash) == 16 and len(previous.perceptual_hash) == 16:
                 try:
                     updates["perceptual_distance"] = perceptual_distance(
                         record.perceptual_hash, previous.perceptual_hash

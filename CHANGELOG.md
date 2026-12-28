@@ -2,6 +2,43 @@
 
 Semua perubahan penting Scope dicatat di sini. Format mengikuti Keep a Changelog, dengan nomor versi prarilis yang melompat sesuai tahap rilis proyek. Tanggal memakai WIB.
 
+## 0.1.8-smaga - 2026-12-28
+
+### Pembersihan kode
+
+- Remove seven Rust source files that the pipeline never called: correlation, quantiles, integral image, Sobel, blur, median filter, and Hamming distance. The native crate now exposes only `vision_metrics`, `extended_metrics`, and `histogram_summary`.
+- Remove unused summary fields and helper methods from exposure, Harris corner, orientation, Laplacian, blockiness, noise, histogram, entropy, GLCM, colour conversion, and opponent colour modules. GLCM no longer computes unused correlation and entropy values, and the colour pass no longer duplicates colourfulness that the base kernel already calculates.
+- Remove legacy Python helpers that only tests used: `luminance_statistics`, `perceptual_hash_native`, `hash_hamming_distance`, `verify_fingerprint`, and `create_perceptual_hash`.
+- Remove redundant capability fields `extended_cv_metrics` and `perceptual_hash_kernel`; `native_capabilities` already reports the active native functions.
+- Delete leftover Blood entries from `.dockerignore`.
+
+### Kecepatan dan kestabilan
+
+- Stop calling `session.refresh()` after saving an observation. SQLAlchemy 2.1 fetches server defaults such as `created_at` through `RETURNING` during the insert, so the extra SELECT is gone.
+- Use LIFO connection pooling for PostgreSQL and SQLite engines.
+- Add GZip response compression for payloads of 1024 bytes or more.
+- Check the fingerprint key before reading and inspecting the upload, so an unconfigured server fails fast with `503`.
+- Clear the detector cache during shutdown so model state does not outlive the app.
+
+### API dan kualitas kode
+
+- Constrain every detection bounding-box coordinate to the 0 to 1 range in `DetectionResponse`.
+- Split upload validation, content-length checks, and fingerprint checks into small helpers in the observation route.
+- Split image decoding from metric measurement in `ImageInspector`.
+- Add a test for perceptual Hamming distance and tighten native capability tests so they also pass when the Rust extension is not installed.
+- Bump the Rust crate and Python package to `0.1.8-smaga`.
+
+### Dokumentasi
+
+- Rewrite README and docs in a plain, hand-written voice. Add a short research note with sources for the serialization, database, and compression choices.
+- Reduce Rust unit tests to forty-one after removing unused modules; all pass.
+
+### Batas keselamatan
+
+- Diagnosis penyakit, probabilitas penyakit, saran pengobatan, dan urgensi medis tetap dimatikan.
+- Deteksi YOLO26 dan metrik citra tetap bukan temuan klinis.
+- Bobot model tidak disertakan di repo dan byte gambar asli tidak disimpan.
+
 ## 0.1.7-eta - 2026-12-28
 
 ### YOLO26 detection

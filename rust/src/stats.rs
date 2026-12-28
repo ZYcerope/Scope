@@ -1,6 +1,4 @@
-pub mod correlation;
 pub mod histogram;
-pub mod quantiles;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Moments {

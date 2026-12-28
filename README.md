@@ -1,145 +1,132 @@
 # Scope
 
-**Scope** adalah backend riset berperforma tinggi untuk deteksi objek pada citra kuku dengan **YOLO26**, pemeriksaan kualitas tangkapan berbasis computer vision, dan pencatatan observasi longitudinal. **Scope** hanya backend headless: tanpa antarmuka pengguna, tanpa lapisan UX, dan tanpa kode presentasi.
+Scope adalah backend riset untuk mendeteksi objek pada foto kuku pakai **YOLO26**, mengukur kualitas teknis foto, dan menyimpan riwayat pengamatan per lokasi kuku. Repositori ini hanya berisi backend. Tidak ada antarmuka pengguna di sini.
 
-**Release:** 0.1.7-eta  
-**Maintainer:** ZYcerope (satu-satunya pemilik dan kontributor repositori ini)  
-**Runtime:** Python 3.15 + Rust 1.101 + Ultralytics YOLO26  
-**Status:** Alpha software untuk alur kerja riset. Ini bukan alat medis dan tidak mendiagnosis penyakit.
+- Versi: `0.1.8-smaga`
+- Pemilik dan satu-satunya kontributor: ZYcerope
+- Runtime: Python 3.15, Rust 1.101, Ultralytics YOLO26
+- Status: alpha untuk riset. Ini bukan alat medis.
 
-> Scope hanya mendeteksi objek secara teknis dan mencatat pengamatan citra. Scope tidak mengidentifikasi gangguan kuku, tidak memperkirakan risiko penyakit, tidak memberi resep pengobatan, dan tidak menentukan urgensi medis. Diagnosis penyakit dan rekomendasi pengobatan tetap dimatikan.
+> Scope tidak mendiagnosis penyakit kuku, tidak memberi skor penyakit, tidak menyarankan pengobatan, dan tidak menentukan urgensi medis. Diagnosis dan terapi tetap dimatikan.
 
-## Ringkasan singkat
+## Apa yang dikerjakan versi ini
 
-Versi 0.1.7-eta mengganti kernel eksperimen Blood dengan pipeline pendeteksi yang jelas. Setiap gambar yang diunggah didekode di memori, dijalankan melalui model **YOLO26** dari Ultralytics, lalu diukur kualitas teknisnya oleh Rust: 13 metrik dasar, 22 metrik lanjutan, ringkasan histogram luminans, serta sidik jari perseptual dHash dan aHash. Hasil deteksi (kelas, keyakinan, kotak pembatas ternormalisasi) disimpan bersama metadata observasi. Python mengatur kontrak HTTP, validasi, autentikasi, orkestrasi, dan persistensi. Tidak ada kode antarmuka pengguna di repositori ini.
+Setiap foto yang masuk diperiksa dulu di memori. Format berkas harus cocok dengan tanda tangan binernya, ukurannya harus aman, dan orientasi EXIF diluruskan. Setelah itu model YOLO26 dijalankan untuk mencari objek. Foto juga dipotong ke ukuran analisis lalu dikirim ke modul Rust untuk dihitung statistiknya: 13 metrik dasar, 22 metrik lanjutan, ringkasan histogram, dHash, dan aHash.
 
-Seluruh alur kerja berangkat dari satu prinsip: **deteksi objek dan ukur citra secara teknis, jangan menafsirkan penyakit**. Nilai kecerahan, kontras, ketajaman, kepadatan tepi, warna, entropi, kebisingan, dan rasio klip adalah sinyal kualitas tangkapan. Nilai tersebut tidak boleh diubah menjadi skor penyakit tanpa protokol riset tervalidasi dan tata kelola klinis terpisah.
+Hasilnya disimpan sebagai metadata observasi: ukuran, format, metrik kualitas, kotak deteksi, sidik jari HMAC, dan versi analisis `cv-3`. Byte foto aslinya tidak pernah disimpan.
 
-## Sorotan 0.1.7-eta
+## Perubahan di 0.1.8-smaga
 
-- **YOLO26 sebagai pendeteksi utama:** modul `scope_backend.ml.yolo` memuat model Ultralytics secara malas, menjalankan prediksi di worker thread, menormalkan kotak pembatas ke rentang 0–1, mengurutkan hasil berdasarkan keyakinan, dan membatasi jumlah deteksi.
-- **Pengaturan model:** `SCOPE_YOLO_MODEL_PATH` (bawaan `yolo26n.pt`), `SCOPE_YOLO_CONFIDENCE`, `SCOPE_YOLO_IMAGE_SIZE`, `SCOPE_YOLO_DEVICE`, `SCOPE_YOLO_MAX_DETECTIONS`, dan `SCOPE_YOLO_ENABLED`.
-- **Bobot model tidak disertakan di repo:** nama resmi seperti `yolo26n.pt` diunduh otomatis oleh Ultralytics saat pertama dipakai. Untuk deteksi kuku khusus, latih model YOLO26 sendiri dan arahkan `SCOPE_YOLO_MODEL_PATH` ke berkas bobot tersebut, misalnya `models/nail-yolo26.pt`.
-- **Hasil deteksi tersimpan:** kolom JSON `detections` pada tabel observasi, ditambahkan oleh migrasi `0004_scope_yolo_detection`, dan dikembalikan pada respons API.
-- **Penghapusan total Blood:** sebelas kernel Blood, adaptor `ctypes`, fallback, skrip build, job CI, tahap Docker, dan dokumentasinya dihapus. Backend tidak lagi bergantung pada bahasa pra-alpha itu.
-- **Rust tetap menjadi mesin kualitas citra:** metrik dasar, metrik lanjutan, ringkasan histogram luminans 256 bin (entropi, rasio klip, persentil), dHash, aHash, dan jarak Hamming dihitung native dengan GIL dilepas.
-- **Analisis versi `cv-3`:** menambahkan deteksi YOLO26 ke dokumen observasi.
-- **Pengerasan keamanan:** pemeriksaan tanda tangan format berkas sebelum dekode, validasi versi format terhadap Pillow, batas lama token JWT, header keamanan tambahan, pembatas laju token bucket, dan semaphore konkurensi inspeksi.
-- **Disiplin rilis:** versi Python, Rust, README, dan changelog diperbarui bersama. Riwayat Git hanya memuat penulis ZYcerope dan seluruh rilis berada langsung di `main`.
+- **Kode mati dibersihkan.** Tujuh berkas Rust yang tidak dipakai pipeline dihapus, termasuk korelasi, kuantil, integral image, Sobel, blur, median, dan Hamming. Field yang tidak pernah dibaca juga ikut dibuang. Tes Rust sekarang 41 dan semuanya lulus.
+- **Binding native dirampingkan.** Ekstensi Rust hanya mengekspor tiga fungsi: `vision_metrics`, `extended_metrics`, dan `histogram_summary`. Binding lama `luminance_statistics`, `perceptual_hash`, dan `hamming_distance` dihapus karena tidak dipakai layanan.
+- **Simpan observasi lebih hemat satu query.** `ObservationRepository.create` tidak lagi memanggil `refresh()` setelah commit. SQLAlchemy 2.1 mengambil `created_at` dari database lewat `RETURNING` pada saat insert, jadi tidak ada SELECT tambahan.
+- **Pool database memakai LIFO.** Koneksi yang baru dipakai dan masih hangat diambil lebih dulu. Untuk beban naik-turun ini mengurangi biaya membuka koneksi baru.
+- **GZip untuk respons besar.** Respons di atas 1024 byte dikompres bila klien mengirim `Accept-Encoding: gzip`.
+- **Gagal cepat.** Kunci sidik jari diperiksa sebelum foto dibaca dan dijalankan ke model. Kalau konfigurasi belum lengkap, permintaan langsung ditolak dengan `503` tanpa membuang CPU.
+- **Kode rute lebih rapi.** Validasi `Content-Length`, pembacaan unggahan, dan pemeriksaan kunci dipisah ke fungsi kecil. Dekode gambar di `ImageInspector` juga dipisah dari pengukuran.
+- **Skema lebih ketat.** Koordinat `bbox` pada respons deteksi dibatasi 0 sampai 1. Dua field kapabilitas yang duplikat (`extended_cv_metrics` dan `perceptual_hash_kernel`) dihapus karena sudah tercakup di `native_capabilities`.
+- **Utilitas lama dibuang.** `verify_fingerprint`, `create_perceptual_hash`, dan modul warna lawan yang tidak terpakai sudah tidak ada.
 
-## Pembagian peran bahasa
+## Catatan riset
 
-| Bahasa | Peran utama | Contoh modul |
-|---|---|---|
-| Python 3.15 | Kontrak HTTP, validasi, orkestrasi, domain, persistensi, autentikasi, kebijakan kualitas, adaptor native, pembungkus YOLO26 | `src/scope_backend/` |
-| Rust 1.101 | Statistik, bidang luminans, integral image, resize, filter, warna, tekstur, tepi, descriptor, kualitas, histogram, pipeline lanjutan | `rust/src/` |
-| Ultralytics YOLO26 | Inferensi pendeteksi objek melalui paket `ultralytics` (PyTorch) | `src/scope_backend/ml/yolo.py` |
+Beberapa keputusan di 0.1.8-smaga diambil setelah membaca panduan terbaru, bukan sekadar mengikuti kebiasaan lama.
+
+- FastAPI dengan Pydantic v2 menyerialisasi objek langsung ke byte JSON bila rute memakai `response_model` atau anotasi balik. Menukar encoder JSON tidak banyak menolong di jalur ini, dan `ORJSONResponse` sudah ditandai usang untuk rute ber-`response_model`. Karena itu Scope tetap memakai respons Pydantic biasa dan menambah kompresi GZip untuk payload besar. Sumber: [FastAPI JSON performance](https://fastapi.tiangolo.com/advanced/custom-response/#json-performance), [Starlette GZipMiddleware](https://www.starlette.io/middleware/#gzipmiddleware).
+- SQLAlchemy 2.x dan 2.1 mengambil nilai default dari server, seperti `created_at`, lewat `RETURNING` saat insert untuk PostgreSQL dan SQLite. SELECT tambahan setelah commit tidak perlu. Sumber: [SQLAlchemy 2.0 INSERT](https://docs.sqlalchemy.org/en/20/tutorial/data_insert.html), [SQLAlchemy server defaults](https://docs.sqlalchemy.org/en/21/orm/persistence_techniques.html).
+- Penulisan dokumentasi mengikuti saran penyuntingan yang jelas: kalimat pendek, kata kerja aktif, klaim yang bisa dicek, dan tanpa pembuka basa-basi. Sumber: [Panduan humanisasi dokumentasi teknis](https://techyorker.com/how-to-make-ai-generated-technical-documentation-sound-human-and-stay-accurate/).
+
+## Pembagian tugas
+
+Python mengurus kontrak HTTP, validasi, autentikasi, orkestrasi, dan database. Rust mengurus hitungan gambar supaya cepat dan melepas GIL selama bekerja. Ultralytics menangani inferensi YOLO26. Batasnya sengaja dijaga supaya tiap bagian bisa diuji sendiri.
 
 ## Struktur repositori
 
 ~~~text
 rust/
-  Cargo.toml               crate scope-compute 0.1.7-eta
+  Cargo.toml               crate scope-compute 0.1.8-smaga
   src/
-    lib.rs                 binding PyO3 dan validasi buffer
+    lib.rs                 binding PyO3 untuk tiga fungsi utama
     stats.rs               momen daring yang stabil
-    stats/                 histogram, kuantil, korelasi
-    image.rs               tipe bidang luminans, integral image, resize
-    filter.rs              kernel 3x3, Sobel, Laplacian, blur, median
-    color.rs               konversi warna, kanal lawan, Hasler-Susstrunk
-    texture.rs             LBP, GLCM, entropi
-    edges.rs               orientasi gradien, Harris corner
-    descriptor.rs          dHash, aHash, Hamming
-    quality.rs             noise, blockiness, eksposur, histogram
+    stats/histogram.rs     histogram sederhana dan entropi
+    image/                 bidang luminans dan downsample blok
+    filter/                kernel 3x3 dan ringkasan Laplacian
+    color/                 konversi RGB dan statistik hue
+    texture/               LBP, GLCM, entropi
+    edges/                 orientasi gradien, Harris corner
+    descriptor/            dHash dan aHash
+    quality/               noise, blockiness, eksposur, histogram
     pipeline.rs            metrik lanjutan gabungan
     vision.rs              kernel computer vision dasar
 src/
-  scope_compute.pyi        deklarasi tipe untuk ekstensi native
+  scope_compute.pyi        deklarasi tipe ekstensi native
   scope_backend/
     api/                   router, skema, rute health/capabilities/observations
-    compute/
-      native.py            adaptor Rust dan fallback Python
-      fallback.py          fallback Python untuk metrik lanjutan dan histogram
+    compute/               adaptor Rust dan fallback Python
     core/                  auth, observability, rate_limit
     domain/                situs kuku, sinyal kualitas, gate, versi analisis
     infrastructure/        database, model, repositori
-    ml/
-      registry.py          registri artefak model fail-closed
-      yolo.py              pendeteksi YOLO26 dan status model
-    services/              image_inspection, quality, fingerprint
-    config.py              pengaturan berbasis lingkungan
-    main.py                aplikasi FastAPI dan middleware keamanan
-migrations/versions/       riwayat skema basis data
-scripts/                   pemasangan ekstensi native
-tests/                     uji regresi unit dan integrasi
-docs/                      arsitektur, API, pengembangan, keselamatan klinis
-models/                    direktori bobot model, tanpa bobot bawaan
+    ml/                    registry model dan pendeteksi YOLO26
+    services/              inspeksi gambar, kualitas, sidik jari
+    config.py              pengaturan dari environment
+    main.py                aplikasi FastAPI dan middleware
+migrations/versions/       migrasi skema 0001 sampai 0004
+scripts/                   pemasang ekstensi native
+tests/                     uji unit dan integrasi
+docs/                      arsitektur, API, pengembangan, keselamatan klinis, data
+models/                    tempat bobot model, tidak ada bobot bawaan
 ~~~
 
-## Pipeline computer vision
+## Alur pemrosesan
 
-1. Permintaan masuk melewati pembatas laju dan batas ukuran berkas.
-2. Tanda tangan biner berkas diperiksa: JPEG, PNG, atau WebP. Berkas lain ditolak sebelum dekode.
-3. Pillow memvalidasi format sebenarnya, jumlah frame, dimensi, jumlah piksel, dan keterbacaan. Format hasil Pillow harus sama dengan tanda tangan biner.
-4. Orientasi EXIF dinormalisasi di memori. Thumbnail dibatasi oleh `SCOPE_VISION_ANALYSIS_MAX_EDGE` (bawaan 1024 piksel) dengan filter Lanczos.
-5. Jika deteksi aktif, model YOLO26 dijalankan pada citra RGB yang sudah dinormalisasi. Hasilnya berupa daftar kelas, keyakinan, dan kotak pembatas ternormalisasi.
-6. Buffer RGB ringkas dikirim ke Rust. Kernel dasar menghitung luminans, gradien Sobel, persentil gradien, Tenengrad, Laplacian, colorfulness, saturasi, kontras lokal, dan keseimbangan eksposur.
-7. Kernel Rust lanjutan menghitung skewness, kurtosis, noise, blockiness, Harris corner, entropi orientasi, LBP, GLCM, energi Laplacian, statistik hue, entropi kasar, dHash, dan aHash. Kernel histogram menghitung entropi 256 bin, rasio klip, median, dan persentil 5/95.
-8. Kebijakan kualitas menilai sembilan sinyal teknis, lalu menyimpan skor 0–100 dan gerbang kualitas.
-9. Sidik jari HMAC-SHA256 dihitung dari byte asli. Byte gambar tidak disimpan.
-10. Metadata observasi, dokumen `advanced_metrics`, daftar `detections`, dan peristiwa audit disimpan bersama dalam satu transaksi.
+1. Token JWT diperiksa: tanda tangan, issuer, audience, peran, klaim wajib, dan umur token.
+2. Rute meminta izin proses, versi izin, dan kode lokasi kuku.
+3. Pembatas laju token bucket mengecek alamat klien. Endpoint liveness tidak dibatasi.
+4. Kunci sidik jari harus sudah diatur. Kalau belum, permintaan berhenti di sini dengan `503`.
+5. Ukuran unggahan dibatasi lewat header dan pembacaan maksimal satu byte di atas batas.
+6. Tanda tangan biner diperiksa sebelum decode. Hanya JPEG, PNG, dan WebP yang diterima, dan format Pillow harus sama dengan tanda tangan itu.
+7. Jumlah frame, dimensi, jumlah piksel, dan keterbacaan gambar divalidasi. Gambar multi-frame ditolak. Orientasi EXIF diluruskan di memori.
+8. Bila deteksi aktif, YOLO26 berjalan pada gambar RGB. Kotak pembatas dinormalkan ke 0–1 dan diurutkan berdasarkan keyakinan.
+9. Thumbnail analisis dibuat dengan Lanczos, maksimal sebesar `SCOPE_VISION_ANALYSIS_MAX_EDGE`.
+10. Buffer RGB dikirim ke Rust. Tiga fungsi native menghitung metrik dasar, metrik lanjutan, histogram, dHash, dan aHash sambil melepas GIL.
+11. Kebijakan kualitas memberi sinyal teknis, skor 0–100, dan nilai gate.
+12. Sidik jari HMAC-SHA256 dihitung dari byte asli. Byte gambar lalu dibuang.
+13. Metadata, metrik lanjutan, daftar deteksi, dan audit disimpan dalam satu transaksi.
 
-Semua pekerjaan Pillow, YOLO26, dan native dijalankan di thread pool melalui semaphore konkurensi agar event loop asinkron tidak terblokir dan beban CPU tetap terbatas. Inferensi model YOLO diserialkan dengan kunci internal agar satu model tidak dipanggil bersamaan.
+Pekerjaan Pillow, YOLO, dan Rust berjalan di thread pool lewat semaphore supaya event loop tidak terblokir. Pemanggilan model diserialkan dengan kunci internal.
 
-## Performa dan rekayasa
+## Keamanan dan privasi
 
-- Transfer data native memakai buffer byte, bukan daftar bilangan bulat Python.
-- GIL dilepaskan selama komputasi Rust.
-- Rayon dipakai untuk buffer besar; buffer kecil memakai reduksi serial untuk menghindari biaya penjadwalan.
-- Varians dihitung dengan momen daring dan penggabungan momen yang stabil secara numerik.
-- Dekode dan ekstraksi fitur dibatasi pada thumbnail, bukan piksel penuh, sehingga biaya CPU dan memori terjaga. Deteksi YOLO memakai citra penuh karena model melakukan resize internal ke `SCOPE_YOLO_IMAGE_SIZE`.
-- Docker memakai roda PyTorch CPU agar image tidak membawa paket CUDA yang tidak perlu.
-- Fallback Python tersedia untuk lingkungan tanpa ekstensi native. Uji paritas memastikan hasil fallback mendekati kernel native.
-- Scope tidak mengklaim persentase percepatan tanpa pengukuran yang dapat direproduksi. Untuk membandingkan build, catat perangkat keras, dimensi citra, konkurensi, waktu CPU, dan memori.
+- Batas ukuran unggahan, piksel terdecode, tepi analisis, dan jumlah inspeksi bersamaan.
+- Tanda tangan berkas dicek sebelum decode. Peringatan decompression bomb dianggap error.
+- JWT HS256 dengan satu algoritma, klaim wajib, peran terbatas, dan batas umur token.
+- Data per subjek. Catatan subjek lain dijawab 404, sama seperti catatan yang tidak ada.
+- Sidik jari HMAC-SHA256 memakai kunci sendiri. Perbandingan waktu-konstan sudah dihapus karena fungsi verifikasinya tidak dipakai API.
+- Tidak ada penyimpanan gambar asli.
+- Pembatas laju punya batas jumlah kunci supaya memori tidak membengkak.
+- Header keamanan lengkap, termasuk CSP, kebijakan lintas asal, dan HSTS di produksi.
+- Container jalan sebagai non-root, filesystem baca-saja, tanpa kapabilitas Linux, dan `no-new-privileges`.
+- Bobot YOLO hanya dimuat dari jalur yang diatur operator. Hanya pakai berkas yang dipercaya karena pemuatan model menjalankan kode PyTorch.
 
-## Keamanan
+Detail ada di [SECURITY.md](SECURITY.md).
 
-- Batas byte unggahan, batas piksel terdekode, batas dimensi analisis, dan batas konkurensi inspeksi.
-- Pemeriksaan tanda tangan biner sebelum dekode dan penolakan berkas multi-frame atau animasi.
-- Penanganan peringatan decompression bomb sebagai kesalahan.
-- Verifikasi JWT HS256 dengan daftar algoritma tunggal, klaim wajib `exp`, `iat`, `sub`, `iss`, dan `aud`, pemeriksaan peran, serta batas lama token.
-- Isolasi data per subjek: catatan milik subjek lain tidak dapat dibedakan dari catatan yang tidak ada (404).
-- Sidik jari HMAC-SHA256 dengan kunci terpisah dari basis data dan perbandingan waktu-konstan.
-- Tanpa penyimpanan gambar asli; byte gambar dihapus setelah permintaan selesai.
-- Pembatas laju token bucket dengan batas jumlah kunci untuk mencegah pembengkakan memori.
-- Header keamanan: `X-Request-ID`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Cache-Control`, `Permissions-Policy`, `Content-Security-Policy`, kebijakan lintas asal, dan HSTS pada produksi.
-- Container non-root, filesystem akar baca-saja, semua kapabilitas Linux dilepas, dan `no-new-privileges`.
-- Model YOLO dimuat dari jalur yang dikonfigurasi. Hanya muat berkas bobot yang tepercaya karena pemuatan model menjalankan kode pustaka PyTorch.
-- CI berizin baca saja dan tidak membuat komit. Tidak ada Dependabot, tidak ada bot kontributor, dan tidak ada penulis otomatis.
+## Batas klinis
 
-Detail lengkap ada di [SECURITY.md](SECURITY.md).
+Layanan ini melaporkan deteksi objek dan sifat teknis foto. Kotak pembatas dan skor keyakinan adalah keluaran model, bukan bukti penyakit. Model bawaan `yolo26n.pt` adalah model COCO umum yang mendeteksi objek sehari-hari, bukan gangguan kuku. Untuk deteksi kuku khusus, latih model YOLO26 sendiri lalu arahkan `SCOPE_YOLO_MODEL_PATH` ke bobot itu.
 
-## Batas klinis dan privasi
+Registri model di `src/scope_backend/ml/registry.py` memeriksa manifes, mengurung jalur artefak, dan memverifikasi digest SHA-256. Hash hanya kontrol integritas, bukan izin klinis. Tidak ada model klinis yang disertakan atau diaktifkan.
 
-Layanan ini melaporkan deteksi objek dan properti teknis citra saja. Kotak pembatas, nama kelas, dan skor keyakinan adalah keluaran pendeteksi, bukan bukti penyakit. Model `yolo26n.pt` bawaan adalah model umum COCO yang mendeteksi objek umum, bukan gangguan kuku.
-
-Registri model klinis di `src/scope_backend/ml/registry.py` memeriksa manifes, mengurung jalur artefak, memverifikasi digest SHA-256 secara bertahap, dan memblokir inferensi klinis yang belum disetujui. Hash artefak adalah kontrol integritas, bukan persetujuan klinis. Tidak ada model klinis terlatih yang disertakan atau diaktifkan.
-
-Byte gambar asli didekode di memori dan dibuang setelah permintaan. Basis data menyimpan metadata, hasil deteksi, dan sidik jari berkunci. Ini bukan pengganti program privasi, keamanan, retensi, dan respons insiden yang lengkap.
-
-Baca [Clinical Safety](docs/clinical-safety.md), [Data Governance](docs/data-governance.md), dan [Security](SECURITY.md) sebelum mengubah penanganan data atau tujuan penggunaan.
+Baca [Clinical Safety](docs/clinical-safety.md) dan [Data Governance](docs/data-governance.md) sebelum mengubah penanganan data.
 
 ## Mulai cepat
 
-Persyaratan:
+Yang dibutuhkan:
 
 - Python 3.15
-- Rust 1.101.0 dengan komponen `rustfmt` dan `clippy`, serta toolchain build C
-- Ultralytics dengan YOLO26 (dipasang otomatis dari `pyproject.toml`)
-- PostgreSQL untuk penggunaan mirip produksi; SQLite tersedia untuk pengembangan lokal dan pengujian
-- Docker untuk alur container
+- Rust 1.101.0 dengan `rustfmt` dan `clippy`, plus toolchain build C
+- PostgreSQL untuk pemakaian mirip produksi, atau SQLite untuk pengembangan lokal
+- Docker bila ingin menjalankan lewat container
 
-Siapkan lingkungan dan dependensi:
+Siapkan lingkungan:
 
 ~~~bash
 python -m venv .venv
@@ -149,21 +136,21 @@ python -m pip install -e ".[dev]"
 cp .env.example .env
 ~~~
 
-Buat dua rahasia berbeda. Gunakan satu untuk verifikasi JWT dan satu lagi untuk sidik jari citra:
+Buat dua rahasia yang berbeda, satu untuk JWT dan satu untuk sidik jari:
 
 ~~~bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ~~~
 
-Ganti placeholder di `.env`. Jangan pernah melakukan komit berkas asli tersebut.
+Isi keduanya di `.env`. Jangan pernah commit berkas `.env`.
 
-Jalankan pemeriksaan lokal:
+Jalankan semua pemeriksaan:
 
 ~~~bash
 make verify
 ~~~
 
-Bangun ekstensi native Rust:
+Bangun ekstensi Rust:
 
 ~~~bash
 cargo build --manifest-path rust/Cargo.toml --release
@@ -176,9 +163,9 @@ Jalankan API:
 uvicorn scope_backend.main:app --reload
 ~~~
 
-API lokal default berada di `http://127.0.0.1:8000`. Dokumentasi API interaktif aktif saat pengembangan dan dimatikan pada konfigurasi Compose produksi. Pada pemakaian pertama dengan `SCOPE_YOLO_MODEL_PATH=yolo26n.pt`, Ultralytics mengunduh bobot resmi 5,3 MB ke direktori kerja.
+Alamat lokalnya `http://127.0.0.1:8000`. Dokumentasi interaktif aktif saat pengembangan dan mati di Compose produksi. Pada pemakaian pertama dengan `yolo26n.pt`, Ultralytics mengunduh bobot resmi sekitar 5,3 MB.
 
-Untuk memakai model kuku sendiri:
+Kalau punya bobot kuku sendiri:
 
 ~~~bash
 mkdir -p models
@@ -188,35 +175,35 @@ export SCOPE_YOLO_MODEL_PATH=models/nail-yolo26.pt
 
 ## Docker
 
-Dockerfile multi-tahap membangun ekstensi Rust di tahap builder, memasang roda Python dan PyTorch CPU di tahap runtime, lalu menjalankan layanan sebagai pengguna non-root dengan filesystem akar baca-saja dan kapabilitas Linux dilepas. Model tidak dibundel ke image. Compose memasang `./models` ke `/app/models` secara baca-saja dan memakai `SCOPE_YOLO_MODEL_PATH=models/nail-yolo26.pt` secara bawaan, sehingga letakkan bobot model di `models/nail-yolo26.pt` sebelum menjalankan Compose. Port publik terikat ke localhost secara default.
+Dockerfile membangun ekstensi Rust di tahap builder, memasang PyTorch CPU dan pustaka OpenCV di tahap runtime, lalu menjalankan layanan sebagai pengguna non-root. Bobot tidak ikut masuk ke image. Compose memasang `./models` secara baca-saja dan memakai `models/nail-yolo26.pt` sebagai bawaan, jadi taruh bobot di sana sebelum menjalankan:
 
 ~~~bash
 docker compose up --build
 ~~~
 
-Image produksi berjalan pada CPU x86-64 umum; Rust dan PyTorch CPU tidak memerlukan GPU. Untuk akselerasi GPU, pasang roda PyTorch CUDA dan setel `SCOPE_YOLO_DEVICE`.
+Image berjalan di CPU x86-64 biasa. Untuk GPU, pasang wheel PyTorch CUDA dan setel `SCOPE_YOLO_DEVICE`.
 
-## Permukaan API
+## Endpoint
 
 Awalan API adalah `/v1`.
 
-| Metode | Titik akhir | Deskripsi |
+| Metode | Endpoint | Fungsi |
 |---|---|---|
-| GET | `/v1/health/live` | Liveness proses, mesin komputasi aktif, dan status deteksi |
-| GET | `/v1/health/ready` | Kesiapan basis data |
-| GET | `/v1/capabilities` | Kapabilitas teknis, mesin komputasi, status YOLO26, dan status registri model |
-| POST | `/v1/observations` | Validasi, deteksi YOLO26, analisis computer vision, dan simpan metadata observasi |
-| GET | `/v1/observations` | Daftar catatan milik subjek terautentikasi |
-| GET | `/v1/observations/timeline` | Lini masa teknis per situs anatomi dengan delta dan jarak perseptual |
+| GET | `/v1/health/live` | Cek proses hidup, mesin komputasi, dan status deteksi |
+| GET | `/v1/health/ready` | Cek koneksi database |
+| GET | `/v1/capabilities` | Daftar kapabilitas, status YOLO26, dan status registri model |
+| POST | `/v1/observations` | Validasi, deteksi, ukur, lalu simpan observasi |
+| GET | `/v1/observations` | Daftar observasi milik subjek token |
+| GET | `/v1/observations/timeline` | Lini masa per lokasi kuku dengan delta dan jarak perseptual |
 | GET | `/v1/observations/{id}` | Baca satu observasi milik subjek |
 
-Respons observasi mencakup metrik dasar, computer vision, dan deteksi: `brightness_mean`, `contrast_stddev`, `edge_strength_mean`, `sharpness_laplacian`, `edge_density`, `colorfulness`, `luminance_entropy`, `shadow_clip_ratio`, `highlight_clip_ratio`, `quality_score`, `perceptual_hash`, `analysis_version`, `quality_signals`, `quality_gate`, dan `detections`. Setiap deteksi berisi `class_id`, `class_name`, `confidence`, dan `bbox` ternormalisasi `[x_min, y_min, x_max, y_max]`. Metrik lanjutan tersimpan pada dokumen `advanced_metrics`.
+Respons observasi memuat metrik dasar, metrik computer vision, dan daftar `detections`. Tiap deteksi berisi `class_id`, `class_name`, `confidence`, dan `bbox` ternormalisasi `[x_min, y_min, x_max, y_max]`. Metrik lanjutan tersimpan di dokumen `advanced_metrics`.
 
-Jika deteksi aktif tetapi model tidak dapat dimuat atau memproses gambar, `POST /v1/observations` mengembalikan `503`. Status model terlihat di `/v1/health/live` dan `/v1/capabilities`.
+Kalau deteksi aktif tetapi model gagal dimuat atau memproses gambar, `POST /v1/observations` membalas `503`. Statusnya terlihat di `/v1/health/live` dan `/v1/capabilities`.
 
 Lihat [API Guide](docs/api.md), [Architecture](docs/architecture.md), dan [Development Guide](docs/development.md).
 
-## Kontrol mutasi dan kualitas
+## Pemeriksaan mutasi
 
 ~~~bash
 ruff check .
@@ -228,29 +215,33 @@ cargo test --manifest-path rust/Cargo.toml --release
 alembic upgrade head
 ~~~
 
-Perintah lengkap tersedia melalui `make verify`. Semua kode baru harus mempertahankan batas klinis, tidak menyimpan gambar asli, dan tidak menambah komentar kode sebaris; kontrak perilaku ditulis di dokumentasi.
+Semua perintah itu ada di `make verify`. Kode baru harus menjaga batas klinis, tidak menyimpan gambar asli, dan tidak menambah komentar sebaris. Kontrak perilaku ditulis di dokumentasi.
 
 ## Riwayat rilis
 
-- `0.1.7-eta` - 2026-12-28: pendeteksi YOLO26, kolom `detections`, penghapusan total kernel Blood, ringkasan histogram Rust, analisis `cv-3`.
-- `0.1.6-zeta` - 2026-12-28: metrik lanjutan Rust, sebelas kernel Blood, dHash dan aHash native, analisis `cv-2`.
-- `0.1.5-alpha` - 2026-12-28: pipeline computer vision Rust, kernel eksposur Blood pertama, kualitas tangkapan, rate limiter.
+- `0.1.8-smaga` - 2026-12-28: pembersihan kode Rust dan binding yang tidak terpakai, simpan observasi tanpa SELECT tambahan, pool LIFO, GZip, gagal cepat, skema lebih ketat, dokumentasi ditulis ulang.
+- `0.1.7-eta` - 2026-12-28: pendeteksi YOLO26, kolom `detections`, penghapusan total Blood, ringkasan histogram Rust, analisis `cv-3`.
+- `0.1.6-zeta` - 2026-12-28: metrik lanjutan Rust, kernel Blood, dHash dan aHash native, analisis `cv-2`.
+- `0.1.5-alpha` - 2026-12-28: pipeline computer vision Rust, kualitas tangkapan, rate limiter.
 - `0.1.4-beta` - 2026-12-28: Rust compute, GIL dilepas, offload threadpool, pool PostgreSQL.
-- `0.1.3-beta` - 2026-12-27: fondasi backend berlapis Python/Rust, observasi, JWT, migrasi.
-- `0.1.2` - 2026-12-26: aplikasi FastAPI, catatan observasi, statistik luminans pertama.
-- `0.1.1` - 2026-12-25: awal proyek backend riset Scope dan batas keselamatan klinis.
+- `0.1.3-beta` - 2026-12-27: fondasi backend berlapis, observasi, JWT, migrasi.
+- `0.1.2` - 2026-12-26: aplikasi FastAPI dan statistik luminans pertama.
+- `0.1.1` - 2026-12-25: awal proyek dan batas keselamatan klinis.
 
 Riwayat lengkap ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Kebijakan pemeliharaan
 
-Scope dipelihara oleh ZYcerope sendiri pada tahap ini. Permintaan tarik dari luar tidak diterima. Tidak ada bot kontributor, tidak ada aksi GitHub yang membuat komit, dan tidak ada otomasi dependensi yang membuka permintaan tarik. Repositori bersifat publik, tetapi belum ada lisensi yang dipilih; visibilitas publik tidak memberi izin untuk menggunakan, mengubah, atau mendistribusikan kode. Lisensi hanya ditambahkan setelah pemilik memilih ketentuannya.
+Scope dipelihara sendiri oleh ZYcerope pada tahap ini. Permintaan tarik dari luar tidak diterima. Tidak ada bot kontributor, tidak ada aksi GitHub yang membuat commit, dan tidak ada otomasi dependensi. Repositori publik, tetapi lisensi belum dipilih. Visibilitas publik bukan izin untuk memakai, mengubah, atau mendistribusikan kode.
 
-## Referensi riset
+## Referensi
 
-- Ultralytics YOLO26: [dokumentasi model YOLO26](https://docs.ultralytics.com/models/yolo26)
-- Hasler, D. dan Süsstrunk, S. (2003), *Measuring Colourfulness in Natural Images*, Human Vision and Electronic Imaging.
-- Immerkaer, J. (1996), *Fast Noise Variance Estimation*, Computer Vision and Image Understanding.
+- [Dokumentasi YOLO26 dari Ultralytics](https://docs.ultralytics.com/models/yolo26)
+- [FastAPI JSON performance](https://fastapi.tiangolo.com/advanced/custom-response/#json-performance)
+- [Starlette GZipMiddleware](https://www.starlette.io/middleware/#gzipmiddleware)
+- [SQLAlchemy INSERT dan RETURNING](https://docs.sqlalchemy.org/en/20/tutorial/data_insert.html)
+- [SQLAlchemy server defaults](https://docs.sqlalchemy.org/en/21/orm/persistence_techniques.html)
+- Hasler, D. dan Süsstrunk, S. (2003), *Measuring Colourfulness in Natural Images*.
+- Immerkaer, J. (1996), *Fast Noise Variance Estimation*.
 - Ojala, T., Pietikäinen, M., dan Mäenpää, T. (2002), *Multiresolution Gray-Scale and Rotation Invariant Texture Classification with Local Binary Patterns*.
-- Dokumentasi PyO3, Rayon, Pillow, FastAPI, dan SQLAlchemy sesuai versi yang dikunci di `pyproject.toml` dan `rust/Cargo.toml`.
 - Referensi klinis dan regulasi ada di [docs/clinical-safety.md](docs/clinical-safety.md).

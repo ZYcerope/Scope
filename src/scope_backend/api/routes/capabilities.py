@@ -37,7 +37,6 @@ async def capabilities(
 ) -> CapabilitiesResponse:
     model_status = ModelRegistry(settings.model_manifest_path).status()
     detection = _detection_status(settings)
-    capabilities = native_capabilities()
     return CapabilitiesResponse(
         image_integrity_checks=True,
         technical_quality_metrics=True,
@@ -49,14 +48,12 @@ async def capabilities(
         disease_diagnosis=False,
         treatment_recommendations=False,
         native_compute=native_engine(),
-        native_capabilities=list(capabilities),
+        native_capabilities=list(native_capabilities()),
         detection_enabled=settings.yolo_enabled,
         detection_engine="yolo26",
         detection_model=detection.model,
         detection_status=detection.state,
         detection_reason=detection.reason,
-        extended_cv_metrics="extended_metrics" in capabilities,
-        perceptual_hash_kernel="perceptual_hash" in capabilities,
         rate_limiting=settings.rate_limit_enabled,
         analysis_version=ANALYSIS_VERSION,
         model_inference=model_status.state,

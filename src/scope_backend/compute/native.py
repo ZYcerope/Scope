@@ -19,7 +19,6 @@ _VisionTuple = tuple[
     float,
     float,
 ]
-_RustStatistics = Callable[[bytes], tuple[float, float]]
 _RustVision = Callable[[bytes, int, int], _VisionTuple]
 _GRADIENT_BUCKET_WIDTH = 2.0
 _GRADIENT_BUCKET_COUNT = 1024
@@ -30,32 +29,21 @@ _RustExtended = Callable[[bytes, int, int], tuple[list[float], str, str]]
 _RustHistogram = Callable[
     [bytes, int, int], tuple[float, float, float, float, float, float]
 ]
-_RustHash = Callable[[bytes, int, int], str]
-_RustHamming = Callable[[str, str], int]
 
-_rust_luminance_statistics: _RustStatistics | None
 _rust_vision_metrics: _RustVision | None
 _rust_extended_metrics: _RustExtended | None
 _rust_histogram_summary: _RustHistogram | None
-_rust_perceptual_hash: _RustHash | None
-_rust_hamming_distance: _RustHamming | None
 
 try:
     from scope_compute import (
         extended_metrics as _rust_extended_metrics,
-        hamming_distance as _rust_hamming_distance,
         histogram_summary as _rust_histogram_summary,
-        luminance_statistics as _rust_luminance_statistics,
-        perceptual_hash as _rust_perceptual_hash,
         vision_metrics as _rust_vision_metrics,
     )
 except (ImportError, OSError):
-    _rust_luminance_statistics = None
     _rust_vision_metrics = None
     _rust_extended_metrics = None
     _rust_histogram_summary = None
-    _rust_perceptual_hash = None
-    _rust_hamming_distance = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,10 +75,6 @@ def native_capabilities() -> tuple[str, ...]:
         capabilities.append("extended_metrics")
     if _rust_histogram_summary is not None:
         capabilities.append("histogram_summary")
-    if _rust_perceptual_hash is not None:
-        capabilities.append("perceptual_hash")
-    if _rust_hamming_distance is not None:
-        capabilities.append("hamming_distance")
     return tuple(capabilities)
 
 
@@ -106,25 +90,6 @@ def _online_moments(values: Sequence[float]) -> tuple[float, float]:
     if count == 0:
         return 0.0, 0.0
     return mean, max(squared_deviation / count, 0.0)
-
-
-def _python_luminance_statistics(pixels: bytes) -> tuple[float, float]:
-    pixel_count = len(pixels) // 3
-    mean = 0.0
-    squared_deviation = 0.0
-
-    for index in range(0, len(pixels), 3):
-        luminance = (
-            0.2126 * pixels[index]
-            + 0.7152 * pixels[index + 1]
-            + 0.0722 * pixels[index + 2]
-        )
-        count = (index // 3) + 1
-        delta = luminance - mean
-        mean += delta / count
-        squared_deviation += delta * (luminance - mean)
-
-    return mean, max(squared_deviation / pixel_count, 0.0)
 
 
 def _python_vision_metrics(pixels: bytes, width: int, height: int) -> VisionMetrics:
@@ -329,23 +294,6 @@ def _python_vision_metrics(pixels: bytes, width: int, height: int) -> VisionMetr
     )
 
 
-def luminance_statistics(
-    rgb_pixels: bytes | bytearray | memoryview | Sequence[int],
-) -> tuple[float, float]:
-    try:
-        values = bytes(rgb_pixels)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError("RGB input must contain byte-compatible channel values.") from exc
-
-    if not values or len(values) % 3:
-        raise ValueError("RGB input must contain complete, non-empty pixel triplets.")
-
-    if _rust_luminance_statistics is not None:
-        return _rust_luminance_statistics(values)
-
-    return _python_luminance_statistics(values)
-
-
 def vision_metrics(
     rgb_pixels: bytes | bytearray | memoryview,
     width: int,
@@ -521,31 +469,3 @@ def extended_metrics(
     )
     return _decode_extended(fallback_values, fallback_dhash, fallback_ahash)
 
-
-def perceptual_hash_native(
-    rgb_pixels: bytes | bytearray | memoryview,
-    width: int,
-    height: int,
-) -> str:
-    if width < 1 or height < 1:
-        raise ValueError("Image width and height must be positive.")
-    values = bytes(rgb_pixels)
-    if len(values) != width * height * 3:
-        raise ValueError("RGB input length must equal width * height * 3.")
-    if _rust_perceptual_hash is not None:
-        return _rust_perceptual_hash(values, width, height)
-    from scope_backend.compute.fallback import python_extended_metrics
-
-    _, dhash, _ = python_extended_metrics(values, width, height)
-    return dhash
-
-
-def hash_hamming_distance(first: str, second: str) -> int:
-    if _rust_hamming_distance is not None:
-        return _rust_hamming_distance(first, second)
-    if len(first) != 16 or len(second) != 16:
-        raise ValueError("Perceptual hashes must contain exactly 16 hexadecimal characters.")
-    try:
-        return (int(first, 16) ^ int(second, 16)).bit_count()
-    except ValueError as exc:
-        raise ValueError("Perceptual hashes must contain only hexadecimal characters.") from exc

@@ -3,8 +3,6 @@ use crate::stats::Moments;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ExposureSummary {
-    pub shadow_ratio: f64,
-    pub highlight_ratio: f64,
     pub balanced_illumination: f64,
     pub skewness: f64,
     pub kurtosis: f64,
@@ -20,28 +18,17 @@ pub fn exposure_summary(plane: &LumaPlane) -> ExposureSummary {
         };
     }
     let mut moments = Moments::default();
-    let mut shadows = 0_u64;
-    let mut highlights = 0_u64;
-    let mut total = 0_u64;
     let mut sum2 = 0.0;
     let mut sum3 = 0.0;
     let mut sum4 = 0.0;
     for value in &plane.samples {
-        let sample = f64::from(*value);
-        moments.push(sample);
-        total += 1;
-        if sample < 8.0 {
-            shadows += 1;
-        }
-        if sample > 247.0 {
-            highlights += 1;
-        }
+        moments.push(f64::from(*value));
     }
     let mean = moments.mean;
     for value in &plane.samples {
         let delta = f64::from(*value) - mean;
         let squared = delta * delta;
-        let weight = 1.0 / total as f64;
+        let weight = 1.0 / plane.samples.len() as f64;
         sum2 += squared * weight;
         sum3 += squared * delta * weight;
         sum4 += squared * squared * weight;
@@ -73,10 +60,7 @@ pub fn exposure_summary(plane: &LumaPlane) -> ExposureSummary {
     let bottom = 0.5 * (quadrants[2] + quadrants[3]);
     let left = 0.5 * (quadrants[0] + quadrants[2]);
     let right = 0.5 * (quadrants[1] + quadrants[3]);
-    let total_f = total.max(1) as f64;
     ExposureSummary {
-        shadow_ratio: shadows as f64 / total_f,
-        highlight_ratio: highlights as f64 / total_f,
         balanced_illumination,
         skewness,
         kurtosis,
@@ -184,8 +168,6 @@ mod tests {
             samples: vec![120.0; 64],
         };
         let summary = exposure_summary(&plane);
-        assert!(summary.shadow_ratio.abs() < 0.0001);
-        assert!(summary.highlight_ratio.abs() < 0.0001);
         assert!((summary.balanced_illumination - 1.0).abs() < 0.0001);
         assert!(summary.skewness.abs() < 0.0001);
         assert!(summary.kurtosis.abs() < 0.0001);
@@ -205,8 +187,6 @@ mod tests {
             samples,
         };
         let summary = exposure_summary(&plane);
-        assert!((summary.shadow_ratio - 0.5).abs() < 0.0001);
-        assert!((summary.highlight_ratio - 0.5).abs() < 0.0001);
         assert!(summary.balanced_illumination < 0.01);
         assert!(summary.horizontal_imbalance.abs() > 0.4);
     }

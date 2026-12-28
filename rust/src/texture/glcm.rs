@@ -7,8 +7,6 @@ pub struct GlcmFeatures {
     pub contrast: f64,
     pub energy: f64,
     pub homogeneity: f64,
-    pub correlation: f64,
-    pub entropy: f64,
 }
 
 fn quantize(value: f32) -> usize {
@@ -43,11 +41,6 @@ pub fn glcm_features(matrix: &[[f64; LEVELS]; LEVELS]) -> GlcmFeatures {
     let mut contrast = 0.0;
     let mut energy = 0.0;
     let mut homogeneity = 0.0;
-    let mut entropy = 0.0;
-    let mut mean_i = 0.0;
-    let mut mean_j = 0.0;
-    let mut variance_i = 0.0;
-    let mut variance_j = 0.0;
     for (i, row) in matrix.iter().enumerate() {
         for (j, probability) in row.iter().enumerate() {
             if *probability <= 0.0 {
@@ -57,42 +50,12 @@ pub fn glcm_features(matrix: &[[f64; LEVELS]; LEVELS]) -> GlcmFeatures {
             contrast += probability * difference * difference;
             energy += probability * probability;
             homogeneity += probability / (1.0 + difference);
-            entropy -= probability * probability.log2();
-            mean_i += probability * i as f64;
-            mean_j += probability * j as f64;
         }
     }
-    for (i, row) in matrix.iter().enumerate() {
-        for (j, probability) in row.iter().enumerate() {
-            if *probability <= 0.0 {
-                continue;
-            }
-            let difference_i = i as f64 - mean_i;
-            let difference_j = j as f64 - mean_j;
-            variance_i += probability * difference_i * difference_i;
-            variance_j += probability * difference_j * difference_j;
-        }
-    }
-    let mut covariance = 0.0;
-    for (i, row) in matrix.iter().enumerate() {
-        for (j, probability) in row.iter().enumerate() {
-            if *probability <= 0.0 {
-                continue;
-            }
-            covariance += probability * (i as f64 - mean_i) * (j as f64 - mean_j);
-        }
-    }
-    let correlation = if variance_i > 0.0 && variance_j > 0.0 {
-        covariance / (variance_i * variance_j).sqrt()
-    } else {
-        0.0
-    };
     GlcmFeatures {
         contrast,
         energy,
         homogeneity,
-        correlation: correlation.clamp(-1.0, 1.0),
-        entropy,
     }
 }
 
@@ -117,7 +80,6 @@ mod tests {
         assert!(features.contrast.abs() < 0.0001);
         assert!((features.energy - 1.0).abs() < 0.0001);
         assert!(features.homogeneity > 0.99);
-        assert!(features.entropy.abs() < 0.0001);
     }
 
     #[test]

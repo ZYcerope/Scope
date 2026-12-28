@@ -14,7 +14,7 @@ from scope_backend.compute import (
     vision_metrics,
 )
 from scope_backend.domain.observation import ANALYSIS_VERSION
-from scope_backend.ml.yolo import Detection, DetectionUnavailableError, YoloDetector
+from scope_backend.ml.yolo import Detection, YoloDetector
 from scope_backend.services.quality import QualityAssessment, QualityPolicy
 
 
@@ -93,10 +93,9 @@ class ImageInspector:
         self.quality_policy = quality_policy or QualityPolicy()
         self.detector = detector
 
-    def inspect(self, content: bytes) -> ImageInspection:
+    def _decode(self, content: bytes) -> tuple[str, Image.Image]:
         if not content:
             raise ImageInspectionError("The uploaded file is empty.")
-
         sniffed_format = _sniff_image_format(content)
         if sniffed_format is None:
             raise ImageInspectionError("Only JPEG, PNG, and WebP images are accepted.")
@@ -126,29 +125,8 @@ class ImageInspector:
 
                 with Image.open(BytesIO(content)) as source:
                     source.load()
-                    original = ImageOps.exif_transpose(source).convert("RGB")
-                    try:
-                        detections: tuple[Detection, ...] = (
-                            self.detector.detect(original)
-                            if self.detector is not None
-                            else ()
-                        )
-                        normalized = original.copy()
-                        try:
-                            normalized.thumbnail(
-                                (self.analysis_max_edge, self.analysis_max_edge),
-                                Image.Resampling.LANCZOS,
-                            )
-                            width, height = normalized.size
-                            rgb_bytes = normalized.tobytes()
-                            metrics = vision_metrics(rgb_bytes, width, height)
-                            histogram = histogram_summary(rgb_bytes, width, height)
-                            extended = extended_metrics(rgb_bytes, width, height)
-                        finally:
-                            normalized.close()
-                    finally:
-                        original.close()
-        except (ImageInspectionError, DetectionUnavailableError):
+                    return image_format or "UNKNOWN", ImageOps.exif_transpose(source).convert("RGB")
+        except ImageInspectionError:
             raise
         except (
             UnidentifiedImageError,
@@ -159,6 +137,28 @@ class ImageInspector:
             Image.DecompressionBombWarning,
         ) as exc:
             raise ImageInspectionError("The file is not a safe, readable image.") from exc
+
+    def inspect(self, content: bytes) -> ImageInspection:
+        image_format, original = self._decode(content)
+        try:
+            detections: tuple[Detection, ...] = (
+                self.detector.detect(original) if self.detector is not None else ()
+            )
+            normalized = original.copy()
+            try:
+                normalized.thumbnail(
+                    (self.analysis_max_edge, self.analysis_max_edge),
+                    Image.Resampling.LANCZOS,
+                )
+                width, height = normalized.size
+                rgb_bytes = normalized.tobytes()
+                metrics = vision_metrics(rgb_bytes, width, height)
+                histogram = histogram_summary(rgb_bytes, width, height)
+                extended = extended_metrics(rgb_bytes, width, height)
+            finally:
+                normalized.close()
+        finally:
+            original.close()
 
         brightness_mean = round(metrics.luminance_mean, 3)
         contrast_stddev = round(math.sqrt(max(metrics.luminance_variance, 0.0)), 3)
@@ -197,7 +197,7 @@ class ImageInspector:
         return ImageInspection(
             width=width,
             height=height,
-            image_format=image_format or "UNKNOWN",
+            image_format=image_format,
             brightness_mean=brightness_mean,
             contrast_stddev=contrast_stddev,
             edge_strength_mean=round(metrics.gradient_mean, 3),

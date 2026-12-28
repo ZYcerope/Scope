@@ -1,7 +1,5 @@
 use rayon::prelude::*;
 
-pub const PARALLEL_THRESHOLD_PIXELS: usize = 32_768;
-
 #[derive(Clone, Debug)]
 pub struct LumaPlane {
     pub width: usize,
@@ -35,47 +33,12 @@ impl LumaPlane {
         self.samples[y * self.width + x]
     }
 
-    pub fn row(&self, y: usize) -> &[f32] {
-        let start = y * self.width;
-        &self.samples[start..start + self.width]
-    }
-
     pub fn mean(&self) -> f64 {
         if self.samples.is_empty() {
             return 0.0;
         }
         let sum: f64 = self.samples.iter().map(|value| f64::from(*value)).sum();
         sum / self.samples.len() as f64
-    }
-
-    pub fn variance(&self) -> f64 {
-        let mean = self.mean();
-        if self.samples.is_empty() {
-            return 0.0;
-        }
-        let squared: f64 = self
-            .samples
-            .iter()
-            .map(|value| {
-                let delta = f64::from(*value) - mean;
-                delta * delta
-            })
-            .sum();
-        squared / self.samples.len() as f64
-    }
-
-    pub fn min_max(&self) -> (f32, f32) {
-        let mut minimum = f32::INFINITY;
-        let mut maximum = f32::NEG_INFINITY;
-        for value in &self.samples {
-            minimum = minimum.min(*value);
-            maximum = maximum.max(*value);
-        }
-        if self.samples.is_empty() {
-            (0.0, 0.0)
-        } else {
-            (minimum, maximum)
-        }
     }
 
     pub fn region_mean(&self, x_start: usize, x_end: usize, y_start: usize, y_end: usize) -> f64 {
@@ -95,17 +58,6 @@ impl LumaPlane {
 #[cfg(test)]
 mod tests {
     use super::LumaPlane;
-
-    #[test]
-    fn plane_from_uniform_rgb_has_expected_luminance() {
-        let pixels = vec![128_u8; 8 * 8 * 3];
-        let plane = LumaPlane::from_rgb(&pixels, 8, 8);
-        assert!((plane.mean() - 128.0).abs() < 0.01);
-        assert!(plane.variance() < 0.001);
-        let (minimum, maximum) = plane.min_max();
-        assert!((minimum - 128.0).abs() < 0.5);
-        assert!((maximum - 128.0).abs() < 0.5);
-    }
 
     #[test]
     fn region_mean_averages_the_selected_quadrant() {

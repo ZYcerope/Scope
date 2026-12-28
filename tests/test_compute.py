@@ -1,33 +1,20 @@
 import pytest
 
-from scope_backend.compute import luminance_statistics, vision_metrics
+from scope_backend.compute import vision_metrics
 
 
 def test_uniform_white_pixels_have_zero_variance() -> None:
-    mean, variance = luminance_statistics(bytes([255, 255, 255, 255, 255, 255]))
-    assert mean == pytest.approx(255.0)
-    assert variance == pytest.approx(0.0)
+    pixels = bytes([255, 255, 255] * 16)
+    metrics = vision_metrics(pixels, 4, 4)
+    assert metrics.luminance_mean == pytest.approx(255.0)
+    assert metrics.luminance_variance == pytest.approx(0.0)
 
 
 def test_black_and_white_pixels_have_expected_statistics() -> None:
-    mean, variance = luminance_statistics(bytes([0, 0, 0, 255, 255, 255]))
-    assert mean == pytest.approx(127.5)
-    assert variance == pytest.approx(16256.25)
-
-
-def test_accepts_bytes_like_and_sequence_inputs() -> None:
-    expected = luminance_statistics(bytes([10, 20, 30, 40, 50, 60]))
-    assert luminance_statistics(bytearray([10, 20, 30, 40, 50, 60])) == pytest.approx(expected)
-    assert luminance_statistics(memoryview(bytes([10, 20, 30, 40, 50, 60]))) == pytest.approx(
-        expected
-    )
-    assert luminance_statistics([10, 20, 30, 40, 50, 60]) == pytest.approx(expected)
-
-
-@pytest.mark.parametrize("pixels", [b"", bytes([10, 20]), [0, 256, 10]])
-def test_rejects_invalid_rgb_inputs(pixels: bytes | list[int]) -> None:
-    with pytest.raises(ValueError):
-        luminance_statistics(pixels)
+    pixels = bytes([0, 0, 0, 255, 255, 255])
+    metrics = vision_metrics(pixels, 2, 1)
+    assert metrics.luminance_mean == pytest.approx(127.5)
+    assert metrics.luminance_variance == pytest.approx(16256.25)
 
 
 def test_vision_metrics_on_uniform_image() -> None:
@@ -66,8 +53,12 @@ def test_vision_metrics_reports_colourfulness_and_saturation() -> None:
     assert metrics.saturation_mean == pytest.approx(1.0, abs=0.001)
 
 
-def test_vision_metrics_rejects_invalid_shapes() -> None:
+@pytest.mark.parametrize(
+    ("pixels", "width", "height"),
+    [(b"", 4, 4), (bytes([10, 20]), 1, 1), (bytes([1, 2, 3]), 2, 2), (b"abc", 0, 4)],
+)
+def test_vision_metrics_rejects_invalid_input(
+    pixels: bytes, width: int, height: int
+) -> None:
     with pytest.raises(ValueError):
-        vision_metrics(b"", 0, 4)
-    with pytest.raises(ValueError):
-        vision_metrics(bytes([1, 2, 3]), 2, 2)
+        vision_metrics(pixels, width, height)

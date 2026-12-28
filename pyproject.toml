@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scope-ai-backend"
-version = "0.1.7-eta"
-description = "High-performance backend for YOLO26 nail-image detection, technical image quality checks, and longitudinal observation records"
+version = "0.1.8-smaga"
+description = "Backend riset untuk deteksi YOLO26 pada citra kuku, pengukuran kualitas citra, dan riwayat observasi"
 readme = "README.md"
 requires-python = ">=3.15,<3.16"
 authors = [{ name = "ZYcerope" }]

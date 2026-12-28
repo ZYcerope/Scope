@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import JSONResponse
 
 from scope_backend import __version__
@@ -15,6 +16,7 @@ from scope_backend.config import get_settings
 from scope_backend.core.observability import configure_logging, request_id_context
 from scope_backend.core.rate_limit import RateLimitDecision, RateLimiter
 from scope_backend.infrastructure.database import dispose_database_engines
+from scope_backend.ml.yolo import clear_detector_cache
 
 settings = get_settings()
 configure_logging()
@@ -37,6 +39,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        clear_detector_cache()
         await dispose_database_engines()
 
 
@@ -53,6 +56,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 app.include_router(api_router, prefix=settings.api_prefix)
 
 

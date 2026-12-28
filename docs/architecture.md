@@ -1,91 +1,101 @@
-# Architecture
+# Arsitektur
 
-## Design intent
+## Tujuan desain
 
-Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, computer-vision orchestration, YOLO26 detection, and native computation. It is a full backend only: there is no frontend, no template rendering, and no user interface code. The current release is `0.1.7-eta`.
+Scope adalah monolit modular dengan batas yang jelas antara HTTP, autentikasi, domain, database, orkestrasi computer vision, deteksi YOLO26, dan komputasi native. Repositori ini backend saja: tidak ada frontend, template, atau kode tampilan. Versi saat ini `0.1.8-smaga`.
 
-The project does not use microservices. A single deployable API keeps operations manageable while preserving boundaries that can be extracted only when measured workload requires them.
+Proyek ini tidak memakai microservice. Satu API yang bisa di-deploy lebih mudah dirawat, sementara batas antarmodul tetap dijaga supaya bagian bisa dipisah nanti kalau beban memang menuntut.
 
-## Processing flow
+## Alur pemrosesan
 
-1. A signed bearer token identifies the subject. The token must pass signature, issuer, audience, role, required-claim, and maximum-lifetime checks.
-2. The request includes an explicit consent flag, consent-version identifier, and anatomical nail-site code.
-3. Middleware applies a process-local token-bucket rate limit per client address, except for the liveness endpoint.
-4. The API checks declared content length and reads at most the configured upload limit plus one byte.
-5. Binary signatures are sniffed before decoding. Only JPEG, PNG, and WebP are accepted, and Pillow must report the same format.
-6. Pillow validates frame count, dimensions, decoded pixel count, and decodability. EXIF orientation is applied in memory.
-7. When detection is enabled, the YOLO26 model runs on the decoded RGB image. Results are normalized to 0–1 coordinates and ordered by confidence.
-8. A bounded thumbnail is produced with Lanczos resampling using `SCOPE_VISION_ANALYSIS_MAX_EDGE`.
-9. The Rust base kernel computes luminance statistics, Sobel gradient statistics, Laplacian variance, colorfulness, saturation, local contrast, and exposure balance from a compact RGB byte buffer while the Python GIL is released.
-10. The Rust extended kernel computes 22 additional metrics, a dHash, and an aHash from the same buffer while the GIL is released. The Rust histogram kernel computes 256-bin luminance entropy, clipping ratios, median, and 5th/95th percentiles.
-11. The quality policy produces technical signals, a score from 0 to 100, and a gate value.
-12. Original image bytes are fingerprinted with HMAC-SHA256 and discarded after the request.
-13. Observation metadata, the advanced metric document, the detection list, and an audit event are committed together.
+1. Token bearer menentukan subjek. Tanda tangan, issuer, audience, peran, klaim wajib, dan umur token harus lolos.
+2. Permintaan membawa izin proses, versi izin, dan kode lokasi kuku.
+3. Middleware menerapkan pembatas laju token bucket per alamat klien, kecuali endpoint liveness.
+4. Kunci sidik jari diperiksa lebih dulu. Kalau belum diatur, permintaan langsung ditolak dengan `503` sebelum gambar disentuh.
+5. Panjang permintaan dicek dari header. Isi unggahan dibaca maksimal satu byte di atas batas.
+6. Tanda tangan biner diperiksa sebelum decode. Hanya JPEG, PNG, dan WebP yang diterima, dan format Pillow harus sama.
+7. Jumlah frame, dimensi, jumlah piksel, dan keterbacaan divalidasi. Orientasi EXIF diluruskan di memori.
+8. Bila deteksi aktif, YOLO26 berjalan pada gambar RGB. Hasilnya dinormalkan ke koordinat 0–1 dan diurutkan berdasarkan keyakinan.
+9. Thumbnail analisis dibuat dengan Lanczos memakai `SCOPE_VISION_ANALYSIS_MAX_EDGE`.
+10. Kernel Rust dasar menghitung statistik luminans, gradien Sobel, varians Laplacian, colorfulness, saturasi, kontras lokal, dan keseimbangan eksposur dari buffer byte RGB sambil melepas GIL.
+11. Kernel Rust lanjutan menghitung 22 metrik tambahan, dHash, dan aHash. Kernel histogram menghitung entropi 256 bin, rasio klip, median, dan persentil 5/95.
+12. Kebijakan kualitas menghasilkan sinyal teknis, skor 0–100, dan nilai gate.
+13. Byte gambar asli diberi sidik jari HMAC-SHA256 lalu dibuang.
+14. Metadata observasi, metrik lanjutan, daftar deteksi, dan audit disimpan dalam satu transaksi. Nilai `created_at` diambil lewat `RETURNING`, jadi tidak ada SELECT tambahan setelah commit.
 
-## Layers
+## Lapisan
 
 ### API
 
-Owns routing, HTTP contracts, multipart validation, timeline deltas, and response schemas. CPU-heavy image inspection, including YOLO26 inference, is dispatched to a worker thread through an application-level semaphore so it does not block the asynchronous request loop and cannot oversubscribe the CPU.
+Mengurus rute, kontrak HTTP, validasi multipart, delta lini masa, dan skema respons. Pekerjaan berat seperti decode, YOLO26, dan Rust dikirim ke thread pool lewat semaphore di level aplikasi. Semaphore mencegah CPU jenuh dan event loop tetap bebas.
 
 ### Core
 
-Owns JWT verification, request IDs, structured application logs, and the token-bucket rate limiter. The limiter prunes stale buckets and has a hard maximum key count.
+Mengurus verifikasi JWT, ID permintaan, log JSON terstruktur, dan pembatas laju. Pembatas laju membuang bucket yang sudah lama dan punya batas jumlah kunci.
 
 ### Domain
 
-Defines the permitted nail-site vocabulary, quality signal names, quality gate values, and the current analysis version (`cv-3`) independently of FastAPI and SQLAlchemy.
+Mendefinisikan nama lokasi kuku, nama sinyal kualitas, nilai gate, dan versi analisis `cv-3` tanpa bergantung pada FastAPI atau SQLAlchemy.
 
 ### Services
 
-Owns image inspection, fingerprinting, and capture-quality policy. The image inspector validates the full payload, runs optional YOLO26 detection, and computes quality metrics on a bounded thumbnail. Quality signals are technical capture heuristics and must never be interpreted as disease features.
+Mengurus inspeksi gambar, sidik jari, dan kebijakan kualitas. Inspeksi memvalidasi seluruh payload, menjalankan deteksi bila ada, dan mengukur kualitas pada thumbnail terbatas. Sinyal kualitas adalah heuristik tangkapan, bukan fitur penyakit.
 
 ### Infrastructure
 
-Owns asynchronous database sessions, SQLAlchemy records, repository transactions, and engine lifecycle. PostgreSQL uses configurable bounded connection pooling, connection pre-ping, and recycling. Engine pools are disposed during application shutdown.
+Mengurus sesi database async, model SQLAlchemy, transaksi repositori, dan siklus hidup engine. PostgreSQL memakai pool koneksi terbatas dengan pre-ping dan recycle. Kedua jenis engine memakai pool LIFO supaya koneksi hangat diambil lebih dulu. Engine dibuang saat aplikasi berhenti.
 
 ### Machine learning
 
-#### YOLO26 detection
+#### Deteksi YOLO26
 
-`src/scope_backend/ml/yolo.py` wraps Ultralytics YOLO26. The detector loads its model lazily, caches one instance per configuration, serializes prediction calls with a lock, and raises a typed `DetectionUnavailableError` when a model cannot be loaded or cannot process an image. The observation route maps that error to HTTP 503 so a missing detector is visible instead of silently returning an empty result.
+`src/scope_backend/ml/yolo.py` membungkus Ultralytics YOLO26. Model dimuat malas, satu instance di-cache per konfigurasi, dan prediksi diserialkan dengan kunci. Kalau model gagal dimuat atau gagal memproses gambar, detektor melempar `DetectionUnavailableError` dan rute observasi membalas `503`. Dengan begitu detektor yang hilang terlihat, bukan diam-diam mengembalikan daftar kosong.
 
-The default `yolo26n.pt` is a general COCO model. Nail-specific detection requires a trained YOLO26 model supplied through `SCOPE_YOLO_MODEL_PATH`. Weights are not shipped in the repository. Detection outputs are technical object boxes, not diagnosis.
+Model bawaan `yolo26n.pt` adalah model COCO umum. Deteksi kuku khusus butuh model YOLO26 yang dilatih sendiri dan diatur lewat `SCOPE_YOLO_MODEL_PATH`. Bobot tidak ikut di repo. Keluaran deteksi tetap kotak objek teknis, bukan diagnosis.
 
-#### Clinical model registry
+#### Registri model klinis
 
-The model registry checks the configured manifest, confines artifact paths to the manifest directory, streams artifact digests, and blocks unapproved inference. An artifact hash is an integrity control, not clinical approval. No clinical model weights are shipped and no diagnostic endpoint exists.
+Registri memeriksa manifes, mengurung jalur artefak di dalam direktori manifes, menghitung digest secara bertahap, dan memblokir inferensi yang belum disetujui. Hash artefak hanya kontrol integritas. Tidak ada bobot klinis yang disertakan dan tidak ada endpoint diagnosis.
 
-### Native compute (Rust)
+### Komputasi native (Rust)
 
-The Rust/PyO3 extension is split into focused modules:
+Ekstensi Rust/PyO3 dibagi menjadi modul kecil. Versi 0.1.8-smaga membuang modul yang tidak pernah dipanggil pipeline.
 
-| Module | Responsibility |
+| Modul | Tugas |
 |---|---|
-| `lib.rs` | Python bindings, byte-buffer validation, GIL release, legacy and extended entry points |
-| `stats.rs` | Stable online moments, histograms, quantiles, correlation, regression |
-| `image.rs` | Luminance plane, integral image, bilinear resize, block-mean downsample |
-| `filter.rs` | 3x3 kernels, Sobel gradient summaries, Laplacian, box and Gaussian blur, median filter |
-| `color.rs` | RGB/HSV/YCbCr conversion, sRGB linearisation, contrast ratio, opponent channels, Hasler-Süsstrunk colorfulness |
-| `texture.rs` | Uniform LBP histogram, GLCM features, Shannon entropy |
-| `edges.rs` | Gradient orientation histogram, Harris corner summary |
-| `descriptor.rs` | dHash, aHash, Hamming distance and hex parsing |
-| `quality.rs` | Immerkaer-style noise estimate, JPEG-style blockiness, exposure shape and balance, 256-bin histogram summary |
-| `pipeline.rs` | Combined extended metric computation and descriptor assembly |
-| `vision.rs` | Base computer-vision kernel and the original 13-value metric tuple |
+| `lib.rs` | Binding Python untuk `vision_metrics`, `extended_metrics`, dan `histogram_summary`, validasi buffer, pelepasan GIL |
+| `stats.rs` | Momen daring yang stabil |
+| `stats/histogram.rs` | Histogram 32/256 bin dan entropi |
+| `image.rs` | Bidang luminans, downsample blok, dan resize bilinear sebagai fallback |
+| `filter.rs` | Kernel 3x3 dan ringkasan Laplacian |
+| `color.rs` | Konversi RGB dasar dan statistik hue |
+| `texture.rs` | Histogram LBP, fitur GLCM, entropi kasar |
+| `edges.rs` | Histogram orientasi gradien dan Harris corner |
+| `descriptor.rs` | dHash, aHash |
+| `quality.rs` | Estimasi noise, blockiness, eksposur, ringkasan histogram |
+| `pipeline.rs` | Gabungan metrik lanjutan dan deskriptor |
+| `vision.rs` | Kernel dasar dan tuple 13 nilai |
 
-The RGB buffer is copied once into owned memory before the GIL is released. Rayon parallelises rows for luminance, gradient, Laplacian, and colour passes. Small buffers stay on serial reductions where that avoids scheduling overhead.
+Buffer RGB disalin sekali ke memori milik Rust sebelum GIL dilepas. Rayon memparalelkan baris untuk luminans, gradien, Laplacian, dan warna. Buffer kecil tetap memakai reduksi serial supaya tidak membayar biaya penjadwalan.
 
-The Python fallback implements the same definitions with online variance and no compiled extension. Parity checks validate the fallback against the native kernel during verification.
+Fallback Python memakai definisi yang sama dengan varians daring dan tanpa ekstensi. Uji paritas membandingkan fallback dengan kernel native saat verifikasi.
 
-## Data boundaries
+## Catatan riset
 
-| Data | Behaviour |
+- Respons rute memakai `response_model` atau anotasi Pydantic, jadi serialisasi JSON langsung dilakukan Pydantic v2. Menukar library JSON tidak memberi manfaat di jalur ini, dan `ORJSONResponse` sudah ditandai usang untuk rute ber-`response_model`. Kompresi GZip dipakai untuk payload di atas 1024 byte.
+- SQLAlchemy 2.1 mengambil default server lewat `RETURNING` saat insert pada PostgreSQL dan SQLite. Karena itu `session.refresh()` setelah commit dihapus. Pool memakai `pool_use_lifo=True` supaya koneksi yang baru dipakai lebih cepat dipinjam lagi.
+- Pemeriksaan kunci sidik jari dipindah ke awal rute supaya konfigurasi yang belum lengkap gagal tanpa decode gambar.
+
+Sumber: [FastAPI JSON performance](https://fastapi.tiangolo.com/advanced/custom-response/#json-performance), [Starlette GZipMiddleware](https://www.starlette.io/middleware/#gzipmiddleware), [SQLAlchemy INSERT](https://docs.sqlalchemy.org/en/20/tutorial/data_insert.html), [SQLAlchemy server defaults](https://docs.sqlalchemy.org/en/21/orm/persistence_techniques.html).
+
+## Batas data
+
+| Data | Perlakuan |
 |---|---|
-| Original image bytes | Decoded in memory and discarded |
-| Image fingerprint | HMAC-SHA256 with a server-side secret |
-| YOLO26 detections | Class identifier, class name, confidence, normalized bounding box; stored as JSON |
-| Perceptual hashes | 64-bit dHash and aHash technical descriptors, subject-scoped |
-| Image dimensions and format | Stored |
-| Technical metrics | Stored as columns and in the `advanced_metrics` JSON document |
-| Model artifacts | Not shipped; operator supplies trusted weights |
+| Byte gambar asli | Didecode di memori lalu dibuang |
+| Sidik jari gambar | HMAC-SHA256 dengan rahasia server |
+| Deteksi YOLO26 | ID kelas, nama kelas, keyakinan, kotak ternormalisasi di JSON |
+| Hash perseptual | dHash dan aHash 64 bit, terikat subjek |
+| Dimensi dan format | Disimpan |
+| Metrik teknis | Kolom tabel dan dokumen JSON `advanced_metrics` |
+| Artefak model | Tidak disertakan, operator memasok bobot tepercaya |

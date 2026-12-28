@@ -5,9 +5,7 @@ const ORIENTATION_STEP: f64 = std::f64::consts::TAU / ORIENTATION_BINS as f64;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OrientationSummary {
-    pub bins: [f64; ORIENTATION_BINS],
     pub dominant_bin: usize,
-    pub sample_count: u64,
     pub entropy: f64,
 }
 
@@ -50,13 +48,11 @@ pub fn orientation_summary(plane: &LumaPlane) -> OrientationSummary {
             }
         }
     }
-    let mut bins = [0.0_f64; ORIENTATION_BINS];
     let total = samples.max(1) as f64;
     let mut dominant = 0;
     let mut best = 0_u64;
     let mut entropy = 0.0;
     for (index, count) in counts.iter().enumerate() {
-        bins[index] = *count as f64 / total;
         if *count > best {
             best = *count;
             dominant = index;
@@ -67,9 +63,7 @@ pub fn orientation_summary(plane: &LumaPlane) -> OrientationSummary {
         }
     }
     OrientationSummary {
-        bins,
         dominant_bin: dominant,
-        sample_count: samples,
         entropy,
     }
 }
@@ -87,7 +81,6 @@ mod tests {
             samples: vec![20.0; 64],
         };
         let summary = orientation_summary(&plane);
-        assert_eq!(summary.sample_count, 0);
         assert_eq!(summary.dominant_bin, 0);
         assert!(summary.entropy.abs() < 0.0001);
     }
@@ -106,8 +99,7 @@ mod tests {
             samples,
         };
         let summary = orientation_summary(&plane);
-        assert!(summary.sample_count > 0);
-        let total: f64 = summary.bins.iter().sum();
-        assert!((total - 1.0).abs() < 0.0001);
+        assert!(summary.dominant_bin < super::ORIENTATION_BINS);
+        assert!(summary.entropy >= 0.0);
     }
 }

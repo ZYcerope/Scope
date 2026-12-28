@@ -1,29 +1,29 @@
-# Maintenance and contribution policy
+# Kebijakan pemeliharaan dan kontribusi
 
-Scope is maintained by ZYcerope alone at this stage. External pull requests are not accepted under the current maintenance policy. This repository has exactly one contributor and one author identity in its history. Bots, automated co-authors, dependency robots, and GitHub Actions commits are not permitted.
+Scope saat ini dirawat sendiri oleh ZYcerope. Permintaan tarik dari luar belum diterima. Repositori punya satu kontributor dan satu identitas penulis di riwayatnya. Bot, penulis bersama otomatis, robot dependensi, dan commit dari GitHub Actions tidak diizinkan.
 
-## Engineering standards
+## Standar rekayasa
 
-- Keep HTTP transport, domain logic, services, persistence, detection, and compute boundaries separate.
-- Prefer typed interfaces, immutable result objects, and functions with explicit responsibilities.
-- Do not add inline code comments. Put behavioural contracts and design reasoning in documentation.
-- Keep runtime dependencies minimal and justify each new dependency.
-- Preserve the bounded image-processing and subject-access boundaries.
-- Keep native computations deterministic and numerically stable, with a typed Python fallback.
-- Keep YOLO26 model loading lazy, model paths operator-controlled, inference bounded, and failures explicit.
-- Add regression tests for behavioural changes.
-- Run Ruff, mypy, pytest, Cargo formatting, Clippy, Rust tests, and Alembic upgrades before changing the default branch.
-- Do not add model output or diagnostic labels without independent clinical governance.
-- Do not add user interface, user experience, or presentation code to this backend repository.
+- Jaga batas antara HTTP, domain, layanan, persistensi, deteksi, dan komputasi.
+- Pakai antarmuka bertipe, objek hasil yang tidak berubah, dan fungsi dengan tanggung jawab jelas.
+- Jangan menambah komentar kode sebaris. Tulis kontrak perilaku dan alasan desain di dokumentasi.
+- Jaga dependensi runtime tetap sedikit dan beri alasan untuk setiap tambahan.
+- Pertahankan batas pemrosesan gambar dan akses per subjek.
+- Komputasi native harus deterministik dan stabil secara numerik, dengan fallback Python bertipe.
+- Pemuatan model YOLO26 harus malas, jalur model diatur operator, inferensi dibatasi, dan kegagalan harus terlihat jelas.
+- Tambah tes regresi untuk perubahan perilaku.
+- Jalankan Ruff, mypy, pytest, Cargo fmt, Clippy, tes Rust, dan migrasi Alembic sebelum mengubah branch utama.
+- Jangan menambah keluaran model atau label diagnosis tanpa tata kelola klinis independen.
+- Jangan menambah antarmuka pengguna atau kode presentasi ke repositori backend ini.
 
-## Data policy
+## Kebijakan data
 
-Do not add identifiable patient images, private health records, personal data, credentials, API tokens, or database dumps to commits, issues, pull requests, or test fixtures. Use synthetic fixtures or material with documented permissions.
+Jangan menambah gambar pasien yang bisa diidentifikasi, rekam medis privat, data pribadi, kredensial, token API, atau dump database ke commit, issue, pull request, atau fixture tes. Pakai fixture sintetis atau materi dengan izin terdokumentasi.
 
-## Release discipline
+## Disiplin rilis
 
-A version change must update Python package metadata, the package version, the Rust crate version, the README, and the changelog together. CI validates code and builds artifacts; it must not create or push commits. Commits must use the repository owner identity and must not include bot or automated co-author trailers.
+Perubahan versi harus memperbarui metadata paket Python, versi paket, versi crate Rust, README, dan changelog bersamaan. CI memvalidasi kode dan membangun artefak; CI tidak boleh membuat atau mendorong commit. Commit memakai identitas pemilik repositori dan tanpa trailer penulis otomatis.
 
-## Medical scope
+## Cakupan medis
 
-The current software records technical image measurements and object detections only. Any future change affecting clinical interpretation requires a documented intended use, expert review, validation evidence, privacy review, and jurisdiction-specific regulatory assessment.
+Perangkat lunak ini hanya mencatat pengukuran teknis gambar dan deteksi objek. Perubahan di masa depan yang memengaruhi tafsiran klinis butuh pernyataan tujuan penggunaan, telaah ahli, bukti validasi, telaah privasi, dan penilaian regulasi sesuai yurisdiksi.

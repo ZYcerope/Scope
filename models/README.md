@@ -1,17 +1,17 @@
-# Model artifact policy
+# Kebijakan artefak model
 
-No trained model weights are shipped with this repository.
+Tidak ada bobot model terlatih yang disertakan di repositori ini.
 
-## YOLO26 detection
+## Deteksi YOLO26
 
-The default `SCOPE_YOLO_MODEL_PATH=yolo26n.pt` uses the official general-purpose COCO model that Ultralytics downloads on first use. It detects general objects and is not a nail-disorder model.
+`SCOPE_YOLO_MODEL_PATH=yolo26n.pt` bawaan memakai model COCO umum resmi yang diunduh Ultralytics saat pertama dipakai. Model ini mendeteksi objek umum dan bukan model gangguan kuku.
 
-For nail-specific detection, train or obtain a YOLO26 model with documented provenance and place the weight file in this directory, for example `models/nail-yolo26.pt`. Weight files in this directory are ignored by Git. Point `SCOPE_YOLO_MODEL_PATH` at the file and verify that the labels and confidence behaviour match the intended task.
+Untuk deteksi kuku khusus, latih atau dapatkan model YOLO26 dengan asal yang terdokumentasi, lalu taruh berkas bobotnya di direktori ini, misalnya `models/nail-yolo26.pt`. Berkas bobot di direktori ini diabaikan Git. Arahkan `SCOPE_YOLO_MODEL_PATH` ke berkas itu dan pastikan label serta perilaku keyakinannya sesuai tugas yang dimaksud.
 
-## Clinical model registry
+## Registri model klinis
 
-A future clinical model manifest must identify the model name and immutable version, relative artifact path and SHA-256 digest, intended use and excluded uses, training dataset identifiers and provenance, label definition and expert annotation process, internal and external evaluation datasets, patient-level split strategy, performance metrics with confidence intervals, calibration and abstention behaviour, subgroup evaluation and known limitations, model card and clinical review references, approval state and accountable reviewers.
+Manifes model klinis di masa depan harus menyebut nama model dan versi tetap, jalur artefak relatif dan digest SHA-256, tujuan penggunaan dan batasannya, ID dataset latih dan asalnya, definisi label dan proses anotasi ahli, dataset evaluasi internal dan eksternal, strategi pemisahan di tingkat pasien, metrik performa dengan interval kepercayaan, kalibrasi dan perilaku abstain, evaluasi subkelompok dan keterbatasan yang diketahui, model card dan referensi telaah klinis, status persetujuan, serta peninjau yang bertanggung jawab.
 
-The registry rejects absolute paths, prevents artifact path traversal outside the manifest directory, applies an artifact size limit, and streams the digest calculation.
+Registri menolak jalur absolut, mencegah artefak keluar dari direktori manifes, membatasi ukuran artefak, dan menghitung digest secara bertahap.
 
-A matching digest is an integrity check only. It does not grant clinical approval. Deployment remains blocked until an independent governance process exists and is implemented.
+Digest yang cocok hanya kontrol integritas, bukan izin klinis. Deployment tetap diblokir sampai ada proses tata kelola independen yang berjalan dan terpasang.

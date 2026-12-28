@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "scope-compute"
-version = "0.1.7-eta"
+version = "0.1.8-smaga"
 dependencies = [
  "pyo3",
  "rayon",

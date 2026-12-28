@@ -3,7 +3,6 @@ use crate::image::plane::LumaPlane;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoiseSummary {
     pub sigma: f64,
-    pub residual_mean_abs: f64,
     pub quiet_ratio: f64,
     pub busy_ratio: f64,
 }
@@ -12,7 +11,6 @@ pub fn noise_summary(plane: &LumaPlane) -> NoiseSummary {
     if plane.width < 3 || plane.height < 3 {
         return NoiseSummary::default();
     }
-    let mut absolute_sum = 0.0;
     let mut response_sum = 0.0;
     let mut response_squares = 0.0;
     let mut quiet = 0_u64;
@@ -28,9 +26,7 @@ pub fn noise_summary(plane: &LumaPlane) -> NoiseSummary {
             let right = f64::from(plane.samples[middle + x + 1]);
             let up = f64::from(plane.samples[top + x]);
             let down = f64::from(plane.samples[bottom + x]);
-            let residual = center - 0.25 * (left + right + up + down);
-            let absolute = residual.abs();
-            absolute_sum += absolute;
+            let absolute = (center - 0.25 * (left + right + up + down)).abs();
             if absolute < 2.0 {
                 quiet += 1;
             }
@@ -68,14 +64,12 @@ pub fn noise_summary(plane: &LumaPlane) -> NoiseSummary {
         return NoiseSummary::default();
     }
     let total = count as f64;
-    let mean_abs = absolute_sum / total;
     let mean_response = response_sum / total;
     let response_variance = (response_squares / total - mean_response * mean_response).max(0.0);
     let sigma = (std::f64::consts::PI / 2.0).sqrt() / 6.0
         * (mean_response + response_variance.sqrt() * 0.05);
     NoiseSummary {
         sigma,
-        residual_mean_abs: mean_abs,
         quiet_ratio: quiet as f64 / total,
         busy_ratio: busy as f64 / total,
     }
@@ -95,7 +89,6 @@ mod tests {
         };
         let summary = noise_summary(&plane);
         assert!(summary.sigma.abs() < 0.0001);
-        assert!(summary.residual_mean_abs.abs() < 0.0001);
         assert!((summary.quiet_ratio - 1.0).abs() < 0.0001);
     }
 
@@ -115,6 +108,6 @@ mod tests {
         };
         let summary = noise_summary(&plane);
         assert!(summary.sigma > 1.0);
-        assert!(summary.residual_mean_abs > 1.0);
+        assert!(summary.busy_ratio > 0.0);
     }
 }
