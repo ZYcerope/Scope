@@ -1,5 +1,5 @@
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0001_create_observations"
 down_revision = None
@@ -12,7 +12,12 @@ def upgrade() -> None:
         "observations",
         sa.Column("id", sa.Uuid(as_uuid=True), primary_key=True, nullable=False),
         sa.Column("subject_id", sa.String(length=128), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.Column("image_fingerprint", sa.String(length=64), nullable=False),
         sa.Column("image_format", sa.String(length=8), nullable=False),
         sa.Column("image_width", sa.Integer(), nullable=False),

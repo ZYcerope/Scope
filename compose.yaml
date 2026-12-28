@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: nailscope
       POSTGRES_USER: nailscope
-      POSTGRES_PASSWORD: nailscope
+      POSTGRES_PASSWORD: ${NAILSCOPE_POSTGRES_PASSWORD:?Set NAILSCOPE_POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -20,7 +20,7 @@ services:
       dockerfile: Dockerfile
     environment:
       NAILSCOPE_ENVIRONMENT: production
-      NAILSCOPE_DATABASE_URL: postgresql+asyncpg://nailscope:nailscope@db:5432/nailscope
+      NAILSCOPE_DATABASE_URL: postgresql+asyncpg://nailscope:${NAILSCOPE_POSTGRES_PASSWORD}@db:5432/nailscope
       NAILSCOPE_JWT_SECRET: ${NAILSCOPE_JWT_SECRET:?Set NAILSCOPE_JWT_SECRET in .env}
       NAILSCOPE_IMAGE_FINGERPRINT_KEY: ${NAILSCOPE_IMAGE_FINGERPRINT_KEY:?Set NAILSCOPE_IMAGE_FINGERPRINT_KEY in .env}
       NAILSCOPE_DOCS_ENABLED: "false"

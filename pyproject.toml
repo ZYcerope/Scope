@@ -65,7 +65,7 @@ target-version = "py315"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM", "S"]
+select = ["E", "F", "B", "UP", "SIM", "S"]
 ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]

@@ -13,18 +13,12 @@ fn calculate_luminance_statistics(pixels: &[u8]) -> (f64, f64) {
         })
         .reduce(
             || (0.0, 0.0, 0_u64),
-            |left, right| {
-                (
-                    left.0 + right.0,
-                    left.1 + right.1,
-                    left.2 + right.2,
-                )
-            },
+            |left, right| (left.0 + right.0, left.1 + right.1, left.2 + right.2),
         );
 
     let sample_count = count as f64;
     let mean = sum / sample_count;
-    let variance = ((squared_sum / sample_count) - mean * mean).max(0.0);
+    let variance = ((squared_sum / sample_count) - (mean * mean)).max(0.0);
     (mean, variance)
 }
 
