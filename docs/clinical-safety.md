@@ -1,54 +1,50 @@
 # Clinical safety and intended use
 
-## Intended use in this release
+## Intended use in 0.1.3-beta
 
-NailScope 0.1.0 is a research-stage technical backend. It accepts an image for integrity checks and records non-diagnostic observation metadata. It does not interpret clinical meaning.
+Scope is a research-stage technical backend. It accepts an image for integrity and capture-quality checks, records observation metadata, and supports a site-specific technical timeline.
 
-The service must not be represented as:
+It does not interpret clinical meaning.
 
-- A diagnostic device or a substitute for a clinician.
-- A tool that confirms or rules out infection, cancer, psoriasis, trauma, or another condition.
-- A source of medication, treatment, or urgency instructions.
-- A clinically validated model.
+The service must not be represented as a diagnostic device, a substitute for a qualified clinician, a tool that confirms or rules out a nail disorder, a source of medication or treatment instructions, or a clinically validated model.
 
 The API capability response explicitly reports that disease diagnosis and treatment recommendations are disabled.
 
-## Why the boundary matters
+## Technical image signals
 
-A prospective 2026 study comparing general-purpose AI systems with medical experts for nail-disorder diagnosis reported low diagnostic reliability for the evaluated general-purpose systems. Its findings support specialist supervision and larger, clinically representative validation.
+Brightness, contrast, and edge-strength values describe image capture properties. They are not disease features and must not be converted into medical scores without a separate validated research protocol.
 
-A 2026 review of AI-enabled nail-health research also highlights small datasets, retrospective designs, limited external validation, and gaps in representation across skin tones and nail morphologies.
+A low-resolution, underexposed, overexposed, or low-contrast image can be marked for recapture. Passing these checks does not mean that the photograph is clinically adequate.
 
-These findings make it inappropriate to turn an unvalidated image classifier into a consumer-facing diagnostic endpoint.
+## Why caution is necessary
 
-## Minimum requirements before any model is enabled
+A 2026 prospective study comparing general-purpose AI systems with medical experts for nail-disorder diagnosis reported low diagnostic reliability for the evaluated general-purpose systems. A 2026 review of AI-enabled nail-health research also identified small datasets, limited external validation, and gaps in representation across skin tones and nail morphologies.
 
-1. Define a narrow intended-use statement and target population.
-2. Build a dataset with documented provenance, lawful permissions, and expert-confirmed reference labels.
-3. Separate training, tuning, and evaluation at the patient level to prevent leakage.
-4. Measure performance by condition, site, camera type, skin tone, nail morphology, and image quality where appropriate.
-5. Report sensitivity, specificity, predictive values, calibration, confidence intervals, and failure modes. Do not report accuracy alone.
-6. Perform external validation on data collected independently of model development.
-7. Establish abstention for low-quality, out-of-distribution, and uncertain cases.
-8. Obtain review from qualified dermatology and clinical safety professionals.
-9. Complete privacy, security, human-factors, and jurisdiction-specific regulatory assessments.
-10. Define post-deployment monitoring, rollback, incident reporting, and model-change control.
+These findings make it inappropriate to expose an unvalidated classifier as a consumer-facing diagnostic endpoint.
 
-## Image capture and dataset governance
+## Requirements before any diagnostic model is enabled
 
-A future capture protocol should specify lighting, focus, distance, orientation, nail coverage, background, camera metadata handling, and repeat-capture rules. Test the protocol across common mobile cameras rather than assuming one ideal setup.
-
-Each training example should have a provenance record, annotation history, label confidence, reviewer qualifications, and permitted-use status. Publicly available images are not automatically licensed for redistribution or model training.
+1. Define a narrow intended-use statement and the target population.
+2. Establish lawful data provenance and permitted-use records.
+3. Obtain expert-confirmed reference labels and document reviewer qualifications.
+4. Separate training, tuning, and evaluation at patient level.
+5. Measure sensitivity, specificity, predictive values, calibration, confidence intervals, and failure modes.
+6. Evaluate across clinically relevant subgroups and imaging conditions.
+7. Perform external validation using independent data.
+8. Define abstention for low-quality, uncertain, and out-of-distribution cases.
+9. Obtain review from qualified dermatology and clinical safety professionals.
+10. Complete privacy, security, human-factors, and jurisdiction-specific regulatory assessments.
+11. Define monitoring, rollback, incident reporting, and model-change control.
 
 ## Consent and privacy
 
-The upload endpoint requires a processing-consent flag and consent-version string. This is a technical control, not a legal determination that consent is sufficient for every user or jurisdiction.
+The observation endpoint requires a processing-consent flag and consent-version string. This is a technical control, not a legal determination that consent is sufficient in every jurisdiction.
 
-This release does not retain the source image. It stores an HMAC fingerprint and limited metadata. Production use still requires a privacy impact assessment, retention schedule, deletion workflow, access audit, and reviewed identity system. Special safeguards are required for minors and other vulnerable groups.
+This release does not retain source images. It stores a fingerprint and limited technical metadata. Production use still requires a privacy impact assessment, retention schedule, deletion workflow, access audit, and reviewed identity system. Additional safeguards are necessary for minors and other vulnerable groups.
 
 ## Human review
 
-Any later model output must be presented as a review aid with its intended use, input quality, limitations, uncertainty, model version, training-data summary, and validation evidence. A qualified clinician must independently interpret relevant findings.
+Any future model output must disclose intended use, input quality, limitations, uncertainty, model version, training-data summary, and validation evidence. A qualified clinician must independently interpret any clinically relevant finding.
 
 ## References
 

@@ -1,67 +1,81 @@
 # Architecture
 
-## Design goal
+## Design intent
 
-NailScope is a layered backend with a small deployable core. Domain rules are separate from HTTP transport, database persistence, and optional machine-learning packages.
+Scope is a modular monolith with explicit boundaries for HTTP, authentication, domain concepts, persistence, image processing, and optional compute runtimes.
 
-The first release is a modular monolith. It avoids premature microservices while preserving boundaries that can be extracted if workload and operational evidence justify doing so.
+The beta does not use microservices. A single deployable API keeps operations manageable while the codebase establishes boundaries that can later be extracted if measured workload requires them.
 
-## Request flow
+## Processing flow
 
-1. An authenticated subject submits an image with an explicit consent version.
-2. The API applies a byte-size limit before decoding.
-3. The inspector checks actual file content, accepted format, frame count, dimensions, and pixel count.
-4. The service creates an HMAC fingerprint using a server-side secret.
-5. The original image remains in memory and is discarded after the request.
-6. The repository stores metadata and a timestamp against the authenticated subject.
-7. The response reports only an observation ID, timestamp, dimensions, format, and technical quality gate.
+1. A signed bearer token identifies the subject.
+2. The request includes an explicit consent flag, consent-version identifier, and anatomical nail-site code.
+3. The API applies request and file byte limits.
+4. Pillow validates the actual image format, frame count, dimensions, pixel count, and decodability.
+5. EXIF orientation is applied in memory. A bounded thumbnail is used to calculate technical brightness, contrast, and edge-strength metrics.
+6. The original image is fingerprinted with HMAC-SHA256 and discarded after the request.
+7. Observation metadata and an audit event are committed together.
+8. The response contains technical quality properties only.
 
 ## Layers
 
 ### API
 
-Owns routes, HTTP status codes, authentication dependencies, and response schemas. It does not contain model implementation details or SQL query logic.
+Owns routing, HTTP contracts, multipart validation, and response schemas.
 
 ### Core
 
-Contains cross-cutting security primitives. The JWT verifier expects a trusted issuer to mint signed tokens. Token issuance and account lifecycle are delegated to an identity provider.
+Owns JWT verification, request IDs, and structured application logs.
 
 ### Domain
 
-Defines observation concepts independently of FastAPI and SQLAlchemy.
+Defines the permitted nail-site vocabulary independently of FastAPI and SQLAlchemy.
 
 ### Services
 
-Performs image integrity checks and privacy-preserving fingerprinting. The current image gate measures technical suitability, not clinical meaning.
+Owns image inspection and fingerprinting. Quality signals are technical capture heuristics and must never be interpreted as disease features.
 
 ### Infrastructure
 
-Owns SQLAlchemy models, asynchronous database sessions, and repositories. It stores observation metadata rather than raw patient images.
+Owns asynchronous database sessions, SQLAlchemy records, and repository transactions.
 
 ### Machine learning
 
-The ML layer is isolated behind model readiness and inference boundaries. No model weights are included. A matching artifact digest is necessary but not sufficient for deployment approval.
+The model registry checks the configured manifest, confines artifact paths to the manifest directory, streams artifact digests, and blocks unapproved inference. An artifact hash is an integrity control, not clinical approval.
 
-### Rust compute
+### Rust
 
-The Rust extension is an optional numerical primitive exposed through PyO3. The Python fallback keeps environments without a compiled extension functional.
+The optional PyO3 extension provides a parallel RGB luminance statistic. The Python fallback preserves functionality when the compiled module is absent.
+
+### Blood
+
+The isolated Blood project calculates simple grayscale summary statistics through a fixed-width binary interface. The Python adapter uses a no-shell subprocess call, bounded input, a timeout, and strict output checks.
+
+Blood remains experimental and is disabled by default. It is not used for authentication, cryptography, TLS, clinical inference, or safety decisions.
 
 ## Data boundaries
 
-| Data | Current behaviour |
+| Data | Beta behaviour |
 |---|---|
-| Original image bytes | Validated in memory, then discarded |
-| Image fingerprint | HMAC-SHA256 using a secret key |
+| Original image bytes | Decoded in memory and discarded |
+| Image fingerprint | HMAC-SHA256 with a server-side secret |
 | Image dimensions and format | Stored |
+| Technical brightness and contrast | Stored as capture-quality metadata |
+| Anatomical site code | Stored as a controlled enum |
 | Subject reference | Taken from the signed token subject |
 | Consent version | Stored with the observation |
+| Request correlation ID | Stored with the audit event |
 | Disease label | Not generated |
 | Clinical recommendation | Not generated |
 
-The HMAC secret must be kept separate from the database. Rotating it changes future fingerprints and should be handled as an explicit migration decision.
+The HMAC key is separate from the database. Rotating it changes future fingerprints and requires an explicit operational decision.
+
+## Longitudinal view
+
+Timeline queries are scoped to the authenticated subject and one anatomical site. Brightness and contrast deltas compare capture conditions across observations. They do not indicate disease progression.
 
 ## Scaling path
 
-The next architectural step is not automatically microservices. First establish representative image workloads, storage and consent requirements, and performance baselines.
+The next architectural step is driven by measurements, not fashion. Establish request latency, decode time, database query cost, memory pressure, and concurrent upload behaviour before introducing queues, object storage, or separately deployed inference workers.
 
-A durable image store, queue, and inference worker are not enabled in this release. Adding them requires a documented retention policy, encryption and key management, deletion semantics, access audit, and clinical governance review.
+A durable image store requires a retention schedule, encryption and key management, access auditing, deletion semantics, and a privacy review.

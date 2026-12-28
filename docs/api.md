@@ -4,9 +4,9 @@ The API prefix is /v1.
 
 ## Authentication
 
-Observation routes require a JWT bearer token issued by a trusted identity provider. The verifier checks the HS256 signature, issuer, audience, expiry, issued-at claim, subject, and permitted role.
+Observation routes require a JWT bearer token issued by a trusted identity provider. Scope validates the HS256 signature, issuer, audience, expiry, issued-at claim, subject, and permitted role.
 
-The current release does not implement user registration, password reset, or token issuance. Do not create a production token service by copying a development shortcut into the API.
+This release does not implement user registration, password reset, or token issuance. Production identity lifecycle remains the responsibility of a reviewed identity provider.
 
 ## Health
 
@@ -14,7 +14,13 @@ The current release does not implement user registration, password reset, or tok
 GET /v1/health/live
 ~~~
 
-Returns process liveness. It does not prove that the database or a future inference worker is ready.
+Returns process liveness.
+
+~~~http
+GET /v1/health/ready
+~~~
+
+Runs a database readiness query. It does not prove that future model-serving infrastructure is ready.
 
 ## Capabilities
 
@@ -22,7 +28,7 @@ Returns process liveness. It does not prove that the database or a future infere
 GET /v1/capabilities
 ~~~
 
-Returns enabled technical features and explicitly reports that disease diagnosis and treatment recommendations are disabled.
+Reports technical features, current model-registry state, and explicitly disabled diagnosis and treatment capabilities.
 
 ## Create an observation
 
@@ -30,22 +36,34 @@ Returns enabled technical features and explicitly reports that disease diagnosis
 curl -X POST "http://localhost:8000/v1/observations" \
   -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
   -F "consent_to_processing=true" \
-  -F "consent_version=observation-consent-v1" \
-  -F "file=@sample-nail-image.jpg"
+  -F "consent_version=scope-observation-consent-v1" \
+  -F "site_code=left_thumb" \
+  -F "file=@sample-image.jpg"
 ~~~
 
-The response contains an observation ID, timestamp, image format, dimensions, and a technical quality gate. It does not contain a disease label or diagnosis.
+The response includes an observation ID, timestamp, anatomical site code, decoded image dimensions, technical brightness/contrast/edge values, quality signals, and quality gate.
 
-The upload endpoint checks the decoded file format rather than trusting the filename or client content-type header. Original image bytes are not stored by this release.
+The filename and client MIME header are not trusted. Only JPEG, PNG, and WebP are accepted. Animated files, oversized files, and images above the decoded-pixel limit are rejected.
+
+Original image bytes are not persisted.
 
 ## List observations
 
 ~~~http
-GET /v1/observations?limit=50&offset=0
+GET /v1/observations?site_code=left_thumb&limit=50&offset=0
 Authorization: Bearer YOUR_ACCESS_TOKEN
 ~~~
 
 Only records associated with the authenticated token subject are returned.
+
+## Site-specific timeline
+
+~~~http
+GET /v1/observations/timeline?site_code=left_thumb&limit=50
+Authorization: Bearer YOUR_ACCESS_TOKEN
+~~~
+
+The timeline is sorted oldest to newest. Brightness and contrast deltas compare technical image properties between captures. They are not medical progression scores.
 
 ## Read one observation
 

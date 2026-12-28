@@ -1,0 +1,5 @@
+Package {
+    name: "scope_blood_kernels"
+    src: "src"
+    entry: "scope_blood_kernels.main"
+}

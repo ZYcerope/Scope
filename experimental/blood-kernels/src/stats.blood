@@ -1,0 +1,56 @@
+namespace scope_blood_kernels
+
+@derive(Copy, std.Eq)
+pub struct PixelSummary {
+    pub count: u64
+    pub total: u64
+    pub minimum: u8
+    pub maximum: u8
+}
+
+pub fn summarize_grayscale(pixels: [u8]) -> PixelSummary {
+    let count: u64 = 0
+    let total: u64 = 0
+    let minimum: u8 = 255
+    let maximum: u8 = 0
+
+    for pixel in pixels {
+        count += 1
+        total += pixel.to_u64()
+        if pixel < minimum { minimum = pixel }
+        if pixel > maximum { maximum = pixel }
+    }
+
+    if count == 0 {
+        PixelSummary { count: 0, total: 0, minimum: 0, maximum: 0 }
+    } else {
+        PixelSummary { count, total, minimum, maximum }
+    }
+}
+
+test "summarizes grayscale values" {
+    let pixels: Vec<u8> = [0, 10, 255]
+    let summary = summarize_grayscale(pixels.view_of())
+    assert summary.count == 3
+    assert summary.total == 265
+    assert summary.minimum == 0
+    assert summary.maximum == 255
+}
+
+test "handles a uniform grayscale plane" {
+    let pixels: Vec<u8> = [42, 42, 42, 42]
+    let summary = summarize_grayscale(pixels.view_of())
+    assert summary.count == 4
+    assert summary.total == 168
+    assert summary.minimum == 42
+    assert summary.maximum == 42
+}
+
+test "handles empty input" {
+    let pixels: Vec<u8> = []
+    let summary = summarize_grayscale(pixels.view_of())
+    assert summary.count == 0
+    assert summary.total == 0
+    assert summary.minimum == 0
+    assert summary.maximum == 0
+}

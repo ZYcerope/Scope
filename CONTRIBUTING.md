@@ -6,13 +6,14 @@ Contributions should improve correctness, reliability, privacy, security, reprod
 
 ## Code standards
 
-- Keep HTTP transport, domain logic, services, and persistence separate.
+- Keep HTTP transport, domain logic, services, persistence, and compute boundaries separate.
 - Use typed interfaces and small functions with explicit responsibilities.
-- Do not add code comments. Use clear names and documentation outside source files.
+- Do not add inline code comments. Put behavioural contracts and design reasoning in documentation.
 - Do not invent model outputs or diagnostic labels.
-- Keep optional ML and Rust dependencies out of the minimum API installation.
-- Add tests for changed behaviour.
+- Keep optional ML, Rust, and Blood toolchains out of the minimum API installation.
+- Add regression tests for changed behaviour.
 - Run Ruff, mypy, and pytest before opening a pull request.
+- Run the Rust and Blood verification workflows when their code changes.
 
 ## Medical data
 

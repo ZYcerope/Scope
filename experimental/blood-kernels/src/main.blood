@@ -1,0 +1,17 @@
+namespace scope_blood_kernels
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let bytes = std.sys.Stdio.read_all_bytes(20_000_001)?
+    if bytes.is_empty() || bytes.len() > 20_000_000 {
+        return 2
+    }
+
+    let summary = summarize_grayscale(bytes.view_of())
+    let mut output = std.bytes.Bytes.new()
+    output.push_u64_le(summary.count)
+    output.push_u64_le(summary.total)
+    output.push_byte(summary.minimum)
+    output.push_byte(summary.maximum)
+    std.sys.Stdio.write_out(output.view_of())?
+    0
+}

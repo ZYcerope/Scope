@@ -2,13 +2,13 @@ services:
   db:
     image: postgres:18-alpine
     environment:
-      POSTGRES_DB: nailscope
-      POSTGRES_USER: nailscope
-      POSTGRES_PASSWORD: ${NAILSCOPE_POSTGRES_PASSWORD:?Set NAILSCOPE_POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: scope
+      POSTGRES_USER: scope
+      POSTGRES_PASSWORD: ${SCOPE_POSTGRES_PASSWORD:?Set SCOPE_POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U nailscope -d nailscope"]
+      test: ["CMD-SHELL", "pg_isready -U scope -d scope"]
       interval: 5s
       timeout: 5s
       retries: 15
@@ -19,12 +19,13 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
-      NAILSCOPE_ENVIRONMENT: production
-      NAILSCOPE_DATABASE_URL: postgresql+asyncpg://nailscope:${NAILSCOPE_POSTGRES_PASSWORD}@db:5432/nailscope
-      NAILSCOPE_JWT_SECRET: ${NAILSCOPE_JWT_SECRET:?Set NAILSCOPE_JWT_SECRET in .env}
-      NAILSCOPE_IMAGE_FINGERPRINT_KEY: ${NAILSCOPE_IMAGE_FINGERPRINT_KEY:?Set NAILSCOPE_IMAGE_FINGERPRINT_KEY in .env}
-      NAILSCOPE_DOCS_ENABLED: "false"
-    command: ["sh", "-c", "alembic upgrade head && uvicorn nailscope.main:app --host 0.0.0.0 --port 8000"]
+      SCOPE_ENVIRONMENT: production
+      SCOPE_DATABASE_URL: postgresql+asyncpg://scope:${SCOPE_POSTGRES_PASSWORD}@db:5432/scope
+      SCOPE_JWT_SECRET: ${SCOPE_JWT_SECRET:?Set SCOPE_JWT_SECRET in .env}
+      SCOPE_IMAGE_FINGERPRINT_KEY: ${SCOPE_IMAGE_FINGERPRINT_KEY:?Set SCOPE_IMAGE_FINGERPRINT_KEY in .env}
+      SCOPE_DOCS_ENABLED: "false"
+      SCOPE_BLOOD_KERNEL_ENABLED: "false"
+    command: ["sh", "-c", "alembic upgrade head && uvicorn scope_backend.main:app --host 0.0.0.0 --port 8000"]
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

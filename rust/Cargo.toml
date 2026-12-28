@@ -1,12 +1,12 @@
 [package]
-name = "nailscope-compute"
-version = "0.1.0"
+name = "scope-compute"
+version = "0.1.3"
 edition = "2024"
 rust-version = "1.85"
 publish = false
 
 [lib]
-name = "nailscope_compute"
+name = "scope_compute"
 crate-type = ["cdylib"]
 
 [dependencies]

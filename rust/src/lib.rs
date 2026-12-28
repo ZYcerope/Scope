@@ -34,7 +34,7 @@ fn luminance_statistics(pixels: Vec<u8>) -> PyResult<(f64, f64)> {
 }
 
 #[pymodule]
-fn nailscope_compute(module: &Bound<'_, PyModule>) -> PyResult<()> {
+fn scope_compute(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(luminance_statistics, module)?)?;
     Ok(())
 }
