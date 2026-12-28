@@ -19,7 +19,11 @@ class ModelRegistry:
     maximum_artifact_bytes = 2_000_000_000
 
     def __init__(self, manifest_path: str | None = None) -> None:
-        self.manifest_path = manifest_path if manifest_path is not None else get_settings().model_manifest_path
+        self.manifest_path = (
+            manifest_path
+            if manifest_path is not None
+            else get_settings().model_manifest_path
+        )
 
     def status(self) -> ModelStatus:
         if not self.manifest_path:
@@ -48,7 +52,10 @@ class ModelRegistry:
         artifact_root = manifest_file.parent.resolve()
         artifact_path = (artifact_root / relative_artifact).resolve()
         if artifact_root not in artifact_path.parents:
-            return ModelStatus("disabled", "The model artifact path escapes its configured directory.")
+            return ModelStatus(
+                "disabled",
+                "The model artifact path escapes its configured directory.",
+            )
         if not artifact_path.is_file():
             return ModelStatus("disabled", "The model artifact is unavailable.")
         if artifact_path.stat().st_size > self.maximum_artifact_bytes:

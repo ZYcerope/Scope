@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 from dataclasses import dataclass
 import struct
@@ -37,7 +39,7 @@ class BloodKernel:
         self.max_pixels = max_pixels
 
     @classmethod
-    def from_settings(cls, settings: Settings | None = None) -> "BloodKernel":
+    def from_settings(cls, settings: Settings | None = None) -> BloodKernel:
         configured = settings or get_settings()
         if not configured.blood_kernel_enabled or not configured.blood_kernel_path:
             raise BloodKernelError("The experimental Blood kernel is disabled.")
@@ -58,7 +60,9 @@ class BloodKernel:
                 stderr=asyncio.subprocess.PIPE,
             )
         except OSError as exc:
-            raise BloodKernelError("The experimental Blood executable could not be started.") from exc
+            raise BloodKernelError(
+                "The experimental Blood executable could not be started."
+            ) from exc
 
         try:
             stdout, stderr = await asyncio.wait_for(

@@ -11,7 +11,8 @@ async def test_validates_binary_kernel_output(tmp_path) -> None:
     executable.write_text(
         "import struct, sys\n"
         "data = sys.stdin.buffer.read()\n"
-        "sys.stdout.buffer.write(struct.pack('<QQBB', len(data), sum(data), min(data), max(data)))\n",
+        "sys.stdout.buffer.write("
+        "struct.pack('<QQBB', len(data), sum(data), min(data), max(data)))\n",
         encoding="utf-8",
     )
     kernel = BloodKernel(sys.executable, (str(executable),))

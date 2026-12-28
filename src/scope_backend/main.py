@@ -41,7 +41,9 @@ async def request_boundary(
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
         if request.url.path not in {"/docs", "/redoc", "/openapi.json"}:
-            response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; frame-ancestors 'none'"
+            )
         logger.info(
             "request.completed",
             extra={

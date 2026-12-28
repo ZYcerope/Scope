@@ -74,13 +74,20 @@ jobs:
           echo "$HOME/.local/blood" >> "$GITHUB_PATH"
       - name: Verify compiler version
         run: blood --version
+      - name: Load Blood package
+        working-directory: experimental/blood-kernels
+        run: blood load --stage-only .
       - name: Check Blood package
-        run: blood check experimental/blood-kernels/
+        working-directory: experimental/blood-kernels
+        run: blood check .
       - name: Test Blood package
-        run: blood test experimental/blood-kernels/
+        working-directory: experimental/blood-kernels
+        run: blood test .
       - name: Lint Blood package
-        run: blood lint experimental/blood-kernels/
+        working-directory: experimental/blood-kernels
+        run: blood lint .
       - name: Build Blood kernel
+        working-directory: experimental/blood-kernels
         run: blood build scope_blood_kernels.main -o /tmp/scope-blood-kernel
       - name: Verify binary protocol
         run: |

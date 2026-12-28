@@ -41,13 +41,19 @@ class ImageInspector:
                     source_width, source_height = source.size
                     frame_count = getattr(source, "n_frames", 1)
                     if image_format not in self.allowed_formats:
-                        raise ImageInspectionError("Only JPEG, PNG, and WebP images are accepted.")
+                        raise ImageInspectionError(
+                            "Only JPEG, PNG, and WebP images are accepted."
+                        )
                     if frame_count != 1:
-                        raise ImageInspectionError("Animated and multi-frame images are not accepted.")
+                        raise ImageInspectionError(
+                            "Animated and multi-frame images are not accepted."
+                        )
                     if source_width <= 0 or source_height <= 0:
                         raise ImageInspectionError("The image dimensions are invalid.")
                     if source_width * source_height > self.max_pixels:
-                        raise ImageInspectionError("The image exceeds the configured pixel limit.")
+                        raise ImageInspectionError(
+                            "The image exceeds the configured pixel limit."
+                        )
                     source.verify()
 
                 with Image.open(BytesIO(content)) as source:

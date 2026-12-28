@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from functools import lru_cache
 from typing import Literal
 
@@ -29,7 +31,7 @@ class Settings(BaseSettings):
     blood_kernel_path: str | None = None
 
     @model_validator(mode="after")
-    def validate_runtime_configuration(self) -> "Settings":
+    def validate_runtime_configuration(self) -> Settings:
         if self.upload_max_bytes < 1024 or self.upload_max_pixels < 1:
             raise ValueError("Image upload limits must be positive and non-trivial.")
         if self.min_image_edge < 1:
