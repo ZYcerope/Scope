@@ -2,6 +2,8 @@ import asyncio
 from dataclasses import dataclass
 import struct
 
+from scope_backend.config import Settings, get_settings
+
 
 class BloodKernelError(RuntimeError):
     pass
@@ -34,19 +36,30 @@ class BloodKernel:
         self.timeout_seconds = timeout_seconds
         self.max_pixels = max_pixels
 
+    @classmethod
+    def from_settings(cls, settings: Settings | None = None) -> "BloodKernel":
+        configured = settings or get_settings()
+        if not configured.blood_kernel_enabled or not configured.blood_kernel_path:
+            raise BloodKernelError("The experimental Blood kernel is disabled.")
+        return cls(configured.blood_kernel_path, max_pixels=configured.upload_max_pixels)
+
     async def summarize_grayscale(self, pixels: bytes) -> GrayscaleSummary:
         if not pixels:
             raise BloodKernelError("The grayscale input is empty.")
         if len(pixels) > self.max_pixels:
             raise BloodKernelError("The grayscale input exceeds the configured limit.")
 
-        process = await asyncio.create_subprocess_exec(
-            self.executable_path,
-            *self.arguments,
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
+        try:
+            process = await asyncio.create_subprocess_exec(
+                self.executable_path,
+                *self.arguments,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:
+            raise BloodKernelError("The experimental Blood executable could not be started.") from exc
+
         try:
             stdout, stderr = await asyncio.wait_for(
                 process.communicate(pixels),

@@ -2,6 +2,7 @@ from enum import StrEnum
 
 
 class NailSite(StrEnum):
+    UNSPECIFIED = "unspecified"
     LEFT_THUMB = "left_thumb"
     LEFT_INDEX = "left_index"
     LEFT_MIDDLE = "left_middle"

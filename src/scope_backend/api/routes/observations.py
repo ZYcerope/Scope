@@ -9,6 +9,7 @@ from scope_backend.config import Settings, get_settings
 from scope_backend.core.auth import Principal, get_current_principal
 from scope_backend.domain.observation import NailSite
 from scope_backend.infrastructure.database import get_db_session
+from scope_backend.infrastructure.models import ObservationRecord
 from scope_backend.infrastructure.repositories import ObservationRepository
 from scope_backend.services.fingerprint import create_fingerprint
 from scope_backend.services.image_inspection import ImageInspectionError, ImageInspector
@@ -109,7 +110,7 @@ async def observation_timeline(
         limit=limit,
     )
     timeline: list[TimelineResponse] = []
-    previous = None
+    previous: ObservationRecord | None = None
     for record in records:
         point = TimelineResponse.model_validate(record)
         if previous is not None:

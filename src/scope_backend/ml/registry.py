@@ -2,6 +2,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 from scope_backend.config import get_settings
 
@@ -29,9 +30,11 @@ class ModelRegistry:
             return ModelStatus("disabled", "The configured model manifest does not exist.")
 
         try:
-            manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+            manifest: Any = json.loads(manifest_file.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             return ModelStatus("disabled", "The model manifest cannot be read.")
+        if not isinstance(manifest, dict):
+            return ModelStatus("disabled", "The model manifest must be a JSON object.")
 
         artifact_value = manifest.get("artifact_path")
         expected_digest = manifest.get("artifact_sha256")

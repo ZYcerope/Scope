@@ -1,4 +1,4 @@
-.PHONY: install test lint typecheck migrate run rust-check
+.PHONY: install test lint typecheck migrate run rust-check blood-check
 
 install:
 	python -m pip install -e ".[dev]"
@@ -16,7 +16,14 @@ migrate:
 	alembic upgrade head
 
 run:
-	uvicorn nailscope.main:app --reload
+	uvicorn scope_backend.main:app --reload
 
 rust-check:
-	cargo check --manifest-path rust/Cargo.toml
+	cargo fmt --manifest-path rust/Cargo.toml -- --check
+	cargo clippy --manifest-path rust/Cargo.toml -- -D warnings
+	cargo test --manifest-path rust/Cargo.toml
+
+blood-check:
+	blood check experimental/blood-kernels/
+	blood test experimental/blood-kernels/
+	blood lint experimental/blood-kernels/

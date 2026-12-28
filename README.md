@@ -1,81 +1,106 @@
-# NailScope AI
+# Scope
 
-A research-stage backend for nail-image integrity checks and longitudinal observation records.
+**Scope** is a research-stage backend for nail-image integrity checks, technical image-quality assessment, and longitudinal observation records.
 
-> **Clinical boundary:** This release does not diagnose disease, prescribe treatment, or replace a dermatologist. It validates image files and stores technical observation metadata only. No diagnostic model is bundled or enabled.
+**Release:** 0.1.3-beta  
+**Repository:** https://github.com/ZYcerope/Scope  
+**Status:** Public beta foundation · Not a medical device · No disease diagnosis
 
-## At a glance
+> Scope does not diagnose, rule out, or predict disease. It does not prescribe treatment. It records technical image observations for research and future clinician-supervised workflows.
 
-| Area | Implementation |
-|---|---|
-| API | FastAPI with typed contracts |
-| Runtime | Python 3.15 |
-| Native compute | Rust 1.101 with PyO3 |
-| Persistence | PostgreSQL, SQLAlchemy 2.1, Alembic |
-| Image handling | Pillow, bounded uploads, decoded-format validation |
-| Authentication | Signed JWT bearer tokens |
-| AI lifecycle | Fail-closed model registry |
-| Quality | Pytest, Ruff, mypy, GitHub Actions |
-| Deployment | Docker and Compose |
+## Project overview
 
-## Included
+| Layer | Technology | Responsibility |
+|---|---|---|
+| API and orchestration | Python 3.15, FastAPI | HTTP contracts, validation, application services |
+| Persistence | PostgreSQL, SQLAlchemy 2.1, Alembic | Observation metadata, timelines, audit records |
+| Native compute | Rust 1.101, PyO3 | Optional high-throughput numerical primitives |
+| Experimental compute | Blood 0.0.25 | Isolated grayscale-statistics kernel and verification tests |
+| Image handling | Pillow | Safe decoding, EXIF orientation, bounded image metrics |
+| Authentication | PyJWT | Strict bearer-token validation |
+| Quality | Pytest, Ruff, mypy, Cargo, Blood CLI | Automated checks and regression coverage |
+| Deployment | Docker Compose | Local API and database runtime |
 
-- Authenticated observation intake with explicit processing consent.
-- Content-based image validation rather than trusting filenames or MIME headers.
-- Upload-size and decoded-pixel limits.
-- HMAC image fingerprints without retaining original images.
-- Per-subject observation history and ownership checks.
-- Technical image gate based on integrity and resolution only.
-- Capability endpoint that explicitly reports diagnostic inference as disabled.
-- Optional Rust pixel-statistics extension with a Python fallback.
-- Database migration, CI, security policy, and developer documentation.
+## What works in this beta
 
-## Not enabled
+- Authenticated image-observation intake with explicit processing consent.
+- Content-based image validation, format allow-list, frame checks, byte limits, and decoded-pixel limits.
+- EXIF orientation normalisation and bounded technical image-quality features.
+- HMAC-SHA256 image fingerprints without retaining original images.
+- Per-subject observation history and site-specific timelines.
+- Technical change deltas for brightness and contrast between observations.
+- Request correlation IDs, JSON logs, security response headers, and database audit events.
+- Strict JWT issuer, audience, expiry, issued-at, subject, and role checks.
+- PostgreSQL migrations and a development SQLite fallback.
+- Fail-closed model registry with artifact-digest verification.
+- Optional Rust/PyO3 numerical extension.
+- An opt-in Blood subprocess adapter with bounded input, timeout, and fixed-width binary output validation.
+- CI jobs for Python, Rust, and the pinned Blood compiler.
 
-- Disease diagnosis or differential-diagnosis output.
-- Treatment recommendations or clinical risk scores.
-- Model training on uploaded images.
-- Raw image retention.
-- Clinical accuracy or regulatory-clearance claims.
+## Clinical and safety boundary
+
+The current service reports technical image properties only. It does not identify nail disorders, assign disease probabilities, recommend treatment, or estimate medical urgency.
+
+A technically acceptable photograph is not necessarily clinically informative. Brightness, contrast, and edge statistics are capture-quality heuristics, not disease indicators.
+
+No trained model is shipped or enabled. Model deployment requires a defined intended use, documented data provenance, expert-confirmed labels, patient-level dataset separation, subgroup evaluation, calibration, external validation, clinical governance, and jurisdiction-specific regulatory review.
+
+Read docs/clinical-safety.md before changing anything that could affect clinical interpretation.
 
 ## Architecture
 
 ~~~text
-src/nailscope/
-  api/                 HTTP routes and transport schemas
-  core/                authentication and shared primitives
-  domain/              observation concepts
-  infrastructure/      database, ORM records, repositories
-  ml/                  model readiness and inference boundary
-  services/            image inspection and HMAC fingerprinting
+src/scope_backend/
+  api/                 HTTP routes, schemas, request middleware
+  core/                authentication, request context, structured logging
+  domain/              nail-site and observation concepts
+  infrastructure/      database sessions, records, repositories
+  ml/                  model registry and fail-closed inference boundary
+  services/            image inspection, fingerprints
+  compute/             optional Blood subprocess adapter
   compute.py           optional Rust-backed numerical primitive
 rust/
-  src/lib.rs            PyO3 extension
+  src/lib.rs             PyO3 extension
+experimental/
+  blood-kernels/
+    package.blood
+    src/
+      stats.blood        pure numerical kernel and tests
+      main.blood         bounded stdin/stdout binary interface
 migrations/
-  env.py
   versions/
 tests/
 docs/
 models/
 ~~~
 
-See docs/architecture.md, docs/clinical-safety.md, and docs/development.md.
+The architecture is intentionally a modular monolith. It keeps the operational core understandable while preserving explicit boundaries around persistence, compute, and future inference workloads.
 
-## Runtime baseline
+## Version and toolchain policy
 
-Versions were checked on 28 December 2026:
+The beta version is 0.1.3-beta. The Python package metadata uses the equivalent PEP 440 pre-release form.
+
+Toolchains are pinned in CI:
 
 - Python 3.15.3
 - Rust 1.101.0
+- Blood 0.0.25
 - FastAPI 0.168.3
 - SQLAlchemy 2.1.10
 - PyO3 0.30.1
 
-Machine-learning libraries are optional. Their wheels and accelerator support must be checked for the target platform before installation.
+Blood is deliberately isolated. The upstream project describes itself as early pre-alpha, warns that its ownership checker has known gaps, and states that its cryptography and TLS are unaudited. Scope does not use Blood cryptography or TLS and does not enable Blood kernels in production.
 
-## Local setup
+## Local development
 
-Requirements: Python 3.15, PostgreSQL, and a virtual environment.
+Requirements:
+
+- Python 3.15
+- PostgreSQL for production-like development, or the SQLite development fallback
+- Rust 1.101 and a C toolchain for the optional native extension
+- Blood 0.0.25 and Clang 16+ for the experimental kernel checks
+
+Create a virtual environment:
 
 ~~~bash
 python -m venv .venv
@@ -85,68 +110,69 @@ python -m pip install -e ".[dev]"
 cp .env.example .env
 ~~~
 
-Generate independent JWT and fingerprint secrets:
+Generate separate secrets for JWT signing and image fingerprints:
 
 ~~~bash
 python -c "import secrets; print(secrets.token_urlsafe(48))"
 ~~~
 
-Use different generated values for the two secrets. Never commit .env.
+Use a different generated value for each secret. Replace the database password placeholder with a URL-safe value. Never commit .env.
 
-Create a PostgreSQL database and run:
+Run the development API:
 
 ~~~bash
-alembic upgrade head
-uvicorn nailscope.main:app --reload
+uvicorn scope_backend.main:app --reload
 ~~~
 
-API documentation is available at /docs while enabled. Liveness is at /v1/health/live and capabilities are at /v1/capabilities.
-
-## Docker
-
-Set the required secrets in .env and run:
+For the PostgreSQL Compose environment:
 
 ~~~bash
 docker compose up --build
 ~~~
 
-Compose applies migrations before starting the API. The container runs as a non-root user.
+The API is available at http://127.0.0.1:8000. Development API docs are at /docs; production Compose disables interactive docs by default.
 
 ## Optional Rust extension
 
-The API works without the extension.
+The API works without the compiled extension. Build it from the repository root:
 
 ~~~bash
 python -m pip install maturin
 maturin develop --manifest-path rust/Cargo.toml --release
 ~~~
 
-The extension exposes a numerical image-statistics primitive. It does not classify disease.
+The extension provides RGB luminance statistics. It does not classify images or make medical decisions.
 
-## API outline
+## Experimental Blood kernel
 
-| Method | Path | Purpose |
+The Blood project is isolated under experimental/blood-kernels. It computes count, sum, minimum, and maximum for a bounded grayscale byte plane. The Python adapter validates the executable result, enforces a timeout, and is disabled by default.
+
+Blood is not part of the default production runtime. It must not be used for authentication, cryptography, TLS, clinical inference, or safety-critical decisions.
+
+Read docs/blood-integration.md for exact build and verification commands.
+
+## API
+
+| Method | Endpoint | Purpose |
 |---|---|---|
 | GET | /v1/health/live | Process liveness |
-| GET | /v1/capabilities | Enabled capabilities |
+| GET | /v1/health/ready | Database readiness |
+| GET | /v1/capabilities | Enabled capabilities and model status |
 | POST | /v1/observations | Validate an image and record metadata |
 | GET | /v1/observations | List the authenticated subject's observations |
+| GET | /v1/observations/timeline | Site-specific technical timeline |
 | GET | /v1/observations/{id} | Read one owned observation |
 
-Observation uploads require a signed bearer token and explicit consent fields. The submitted image is inspected in memory and is not persisted by this release.
+Every observation upload requires a signed bearer token and explicit consent fields. The source image is decoded in memory and discarded; this release does not persist the original image.
 
-## Research foundations
+See docs/api.md.
 
-A 2026 prospective study of nail-disorder diagnosis reported substantial limitations in the evaluated general-purpose AI systems. A 2026 review also identified small datasets, limited external validation, and gaps in representation across skin tones and nail morphologies.
+## Research and data governance
 
-References:
+Scope is designed around careful dataset provenance, expert annotation, capture consistency, and independent validation. Public images are not automatically licensed for redistribution or training.
 
-- [npj Digital Medicine: prospective nail-disorder study (2026)](https://www.nature.com/articles/s41746-026-02850-9)
-- [Reimagining Nail Health: The Next Frontier in Dermatologic Innovation (2026)](https://www.sciencedirect.com/science/article/pii/S2667026726000858)
-- [FDA Clinical Decision Support Software Guidance, January 2026](https://www.fda.gov/regulatory-information/search-fda-guidance-documents/clinical-decision-support-software)
+Read docs/data-governance.md before introducing datasets, labels, or model artifacts.
 
-## Status
+## Contributing
 
-Version 0.1.0 is a backend foundation, not a clinically validated product. Future milestones include dataset governance, expert annotation, image acquisition standardisation, model evaluation, external validation, and reviewed clinical workflows.
-
-Read CONTRIBUTING.md and SECURITY.md before contributing or reporting a vulnerability.
+Start with CONTRIBUTING.md, SECURITY.md, and the architecture and safety documentation. Source files contain no inline comments; behavioural contracts and design reasoning belong in the documentation.

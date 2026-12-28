@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
@@ -25,7 +26,10 @@ app.include_router(api_router, prefix=settings.api_prefix)
 
 
 @app.middleware("http")
-async def request_boundary(request: Request, call_next) -> Response:
+async def request_boundary(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
     request_id = uuid4().hex
     request.state.request_id = request_id
     token = request_id_context.set(request_id)
@@ -36,7 +40,8 @@ async def request_boundary(request: Request, call_next) -> Response:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
-        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        if request.url.path not in {"/docs", "/redoc", "/openapi.json"}:
+            response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
         logger.info(
             "request.completed",
             extra={
