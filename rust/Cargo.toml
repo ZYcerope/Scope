@@ -1,0 +1,14 @@
+[package]
+name = "scope-compute"
+version = "0.1.4"
+edition = "2024"
+rust-version = "1.85"
+description = "Parallel image luminance statistics for Scope"
+
+[lib]
+name = "scope_compute"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "=0.30.1", features = ["extension-module"] }
+rayon = "=1.11.0"
