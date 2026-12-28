@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Float, Index, Integer, JSON, String, Uuid, func
+from sqlalchemy import JSON, DateTime, Float, Index, Integer, String, Uuid, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -14,6 +14,7 @@ class ObservationRecord(Base):
     __table_args__ = (
         Index("ix_observations_subject_created", "subject_id", "created_at"),
         Index("ix_observations_subject_site_created", "subject_id", "site_code", "created_at"),
+        Index("ix_observations_subject_perceptual_hash", "subject_id", "perceptual_hash"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -31,8 +32,20 @@ class ObservationRecord(Base):
     brightness_mean: Mapped[float] = mapped_column(Float, nullable=False)
     contrast_stddev: Mapped[float] = mapped_column(Float, nullable=False)
     edge_strength_mean: Mapped[float] = mapped_column(Float, nullable=False)
+    sharpness_laplacian: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    edge_density: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    colorfulness: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    luminance_entropy: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    shadow_clip_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    highlight_clip_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    quality_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     quality_signals: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     quality_gate: Mapped[str] = mapped_column(String(32), nullable=False)
+    perceptual_hash: Mapped[str] = mapped_column(String(16), nullable=False, default="")
+    analysis_version: Mapped[str] = mapped_column(String(16), nullable=False, default="cv-1")
+    advanced_metrics: Mapped[dict[str, float | str]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
     consent_version: Mapped[str] = mapped_column(String(64), nullable=False)
 
 

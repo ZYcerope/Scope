@@ -1,8 +1,8 @@
 # Clinical safety and intended use
 
-## Intended use in 0.1.3-beta
+## Intended use in 0.1.5-alpha
 
-Scope is a research-stage technical backend. It accepts an image for integrity and capture-quality checks, records observation metadata, and supports a site-specific technical timeline.
+Scope is a research-stage technical backend. It accepts an image for integrity and computer-vision capture-quality checks, records observation metadata, and supports a site-specific technical timeline.
 
 It does not interpret clinical meaning.
 
@@ -12,9 +12,9 @@ The API capability response explicitly reports that disease diagnosis and treatm
 
 ## Technical image signals
 
-Brightness, contrast, and edge-strength values describe image capture properties. They are not disease features and must not be converted into medical scores without a separate validated research protocol.
+Brightness, contrast, edge strength, sharpness, edge density, colourfulness, entropy, clipping ratios, exposure balance, perceptual distance, and the quality score describe image capture properties. They are not disease features and must not be converted into medical scores without a separate validated research protocol.
 
-A low-resolution, underexposed, overexposed, or low-contrast image can be marked for recapture. Passing these checks does not mean that the photograph is clinically adequate.
+A low-resolution, underexposed, overexposed, low-contrast, blurred, flat, clipped, or unevenly illuminated image can be marked for recapture. Passing these checks does not mean that the photograph is clinically adequate.
 
 ## Why caution is necessary
 

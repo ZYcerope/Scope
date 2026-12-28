@@ -20,6 +20,9 @@ target/
 *.so
 *.dylib
 *.dll
+blood/.blood/
+blood/libscope_blood.*
+blood/exposure.h
 scope.db
 models/artifacts/
 data/

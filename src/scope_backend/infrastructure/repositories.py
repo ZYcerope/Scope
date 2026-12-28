@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from uuid import UUID, uuid4
 
 from sqlalchemy import desc, select
@@ -25,6 +27,16 @@ class ObservationRepository:
         quality_signals: list[str],
         quality_gate: str,
         consent_version: str,
+        quality_score: float,
+        sharpness_laplacian: float,
+        edge_density: float,
+        colorfulness: float,
+        luminance_entropy: float,
+        shadow_clip_ratio: float,
+        highlight_clip_ratio: float,
+        perceptual_hash: str,
+        analysis_version: str,
+        advanced_metrics: dict[str, float | str],
     ) -> ObservationRecord:
         record = ObservationRecord(
             id=uuid4(),
@@ -40,6 +52,16 @@ class ObservationRepository:
             quality_signals=quality_signals,
             quality_gate=quality_gate,
             consent_version=consent_version,
+            quality_score=quality_score,
+            sharpness_laplacian=sharpness_laplacian,
+            edge_density=edge_density,
+            colorfulness=colorfulness,
+            luminance_entropy=luminance_entropy,
+            shadow_clip_ratio=shadow_clip_ratio,
+            highlight_clip_ratio=highlight_clip_ratio,
+            perceptual_hash=perceptual_hash,
+            analysis_version=analysis_version,
+            advanced_metrics=advanced_metrics,
         )
         audit = AuditRecord(
             subject_id=subject_id,

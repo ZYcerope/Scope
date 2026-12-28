@@ -1,56 +1,15 @@
+mod stats;
+mod vision;
+
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyBytes;
+use pyo3::types::{PyBytes, PyTuple};
 use rayon::prelude::*;
 
+use crate::stats::Moments;
+use crate::vision::compute_vision_metrics;
+
 const PARALLEL_THRESHOLD_BYTES: usize = 98_304;
-
-#[derive(Clone, Copy, Default)]
-struct Moments {
-    count: u64,
-    mean: f64,
-    squared_deviation: f64,
-}
-
-impl Moments {
-    fn push(&mut self, value: f64) {
-        self.count += 1;
-        let delta = value - self.mean;
-        self.mean += delta / self.count as f64;
-        self.squared_deviation += delta * (value - self.mean);
-    }
-
-    fn merge(self, other: Self) -> Self {
-        if self.count == 0 {
-            return other;
-        }
-        if other.count == 0 {
-            return self;
-        }
-
-        let count = self.count + other.count;
-        let delta = other.mean - self.mean;
-        let right_ratio = other.count as f64 / count as f64;
-        let cross_weight = self.count as f64 * right_ratio;
-
-        Self {
-            count,
-            mean: self.mean + delta * right_ratio,
-            squared_deviation: self.squared_deviation
-                + other.squared_deviation
-                + delta * delta * cross_weight,
-        }
-    }
-
-    fn finish(self) -> (f64, f64) {
-        let variance = if self.count == 0 {
-            0.0
-        } else {
-            (self.squared_deviation / self.count as f64).max(0.0)
-        };
-        (self.mean, variance)
-    }
-}
 
 fn pixel_luminance(pixel: &[u8]) -> f64 {
     0.2126 * f64::from(pixel[0]) + 0.7152 * f64::from(pixel[1]) + 0.0722 * f64::from(pixel[2])
@@ -97,15 +56,49 @@ fn luminance_statistics(py: Python<'_>, pixels: &Bound<'_, PyBytes>) -> PyResult
     Ok(py.detach(move || calculate_luminance_statistics(&owned)))
 }
 
+#[pyfunction]
+fn vision_metrics(
+    py: Python<'_>,
+    pixels: &Bound<'_, PyBytes>,
+    width: u32,
+    height: u32,
+) -> PyResult<Py<PyTuple>> {
+    let input = pixels.as_bytes();
+    if width == 0 || height == 0 {
+        return Err(PyValueError::new_err(
+            "Image width and height must be positive.",
+        ));
+    }
+    let expected = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|pixel_count| pixel_count.checked_mul(3))
+        .ok_or_else(|| PyValueError::new_err("Image dimensions overflow the RGB buffer size."))?;
+    if input.len() != expected {
+        return Err(PyValueError::new_err(
+            "RGB input length must equal width * height * 3.",
+        ));
+    }
+
+    let owned = input.to_vec();
+    let values = py
+        .detach(move || compute_vision_metrics(&owned, width as usize, height as usize).as_tuple());
+    let tuple = PyTuple::new(py, values)?;
+    Ok(tuple.unbind())
+}
+
 #[pymodule]
 fn scope_compute(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(luminance_statistics, module)?)?;
+    module.add_function(wrap_pyfunction!(vision_metrics, module)?)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{calculate_luminance_statistics, calculate_parallel, calculate_serial};
+    use super::{
+        calculate_luminance_statistics, calculate_parallel, calculate_serial,
+        compute_vision_metrics,
+    };
 
     #[test]
     fn uniform_white_pixels_have_zero_variance() {
@@ -146,5 +139,20 @@ mod tests {
         let (_, variance) = calculate_luminance_statistics(&pixels);
         assert!(variance > 0.0);
         assert!(variance < 0.02);
+    }
+
+    #[test]
+    fn unified_vision_metrics_match_luminance_statistics() {
+        let pixels: Vec<u8> = (0..4_000)
+            .flat_map(|index| {
+                let channel = (index % 251) as u8;
+                [channel, channel / 2, 255 - channel]
+            })
+            .collect();
+        let (mean, variance) = calculate_luminance_statistics(&pixels);
+        let metrics = compute_vision_metrics(&pixels, 40, 100);
+        assert!((metrics.luminance_mean - mean).abs() < 0.01);
+        assert!((metrics.luminance_variance - variance).abs() < 0.01);
+        assert_eq!(metrics.as_tuple().len(), 13);
     }
 }

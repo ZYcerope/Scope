@@ -1,12 +1,22 @@
 # API guide
 
-The API prefix is /v1.
+The API prefix is `/v1`. Scope 0.1.5-alpha exposes backend endpoints only and serves no user interface.
 
 ## Authentication
 
-Observation routes require a JWT bearer token issued by a trusted identity provider. Scope validates the HS256 signature, issuer, audience, expiry, issued-at claim, subject, and permitted role.
+Observation routes require a JWT bearer token issued by a trusted identity provider. Scope validates the HS256 signature, issuer, audience, expiry, issued-at claim, subject, permitted role, and maximum token lifetime (`SCOPE_JWT_MAX_LIFETIME_SECONDS`, default 86400 seconds).
 
 This release does not implement user registration, password reset, or token issuance. Production identity lifecycle remains the responsibility of a reviewed identity provider.
+
+Failed authentication returns `401` with a `WWW-Authenticate: Bearer` header. A disallowed role returns `403`.
+
+## Rate limiting
+
+Requests are rate limited per client address using a token bucket. The default allows 120 requests per 60 seconds. Liveness checks are exempt. Accepted responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. Rejected requests return `429` with `Retry-After` and the same limit headers. Disable or tune the limiter with `SCOPE_RATE_LIMIT_ENABLED`, `SCOPE_RATE_LIMIT_REQUESTS`, and `SCOPE_RATE_LIMIT_WINDOW_SECONDS`.
+
+## Security headers
+
+Responses include `X-Request-ID`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, and a restrictive `Content-Security-Policy`. Production adds `Strict-Transport-Security`.
 
 ## Health
 
@@ -14,7 +24,17 @@ This release does not implement user registration, password reset, or token issu
 GET /v1/health/live
 ~~~
 
-Returns process liveness.
+Returns process liveness and the active compute engines, for example:
+
+~~~json
+{
+  "status": "ok",
+  "native_compute": "rust",
+  "exposure_kernel": "blood"
+}
+~~~
+
+Possible engine values are `rust` or `python_fallback`, and `blood` or `python_fallback`.
 
 ~~~http
 GET /v1/health/ready
@@ -28,7 +48,7 @@ Runs a database readiness query. It does not prove that future model-serving inf
 GET /v1/capabilities
 ~~~
 
-Reports technical features, current model-registry state, and explicitly disabled diagnosis and treatment capabilities.
+Reports technical features, active compute engines, rate-limiting state, analysis version, model-registry state, and explicitly disabled diagnosis and treatment capabilities.
 
 ## Create an observation
 
@@ -41,9 +61,28 @@ curl -X POST "http://localhost:8000/v1/observations" \
   -F "file=@sample-image.jpg"
 ~~~
 
-The response includes an observation ID, timestamp, anatomical site code, decoded image dimensions, technical brightness/contrast/edge values, quality signals, and quality gate.
+The response includes an observation ID, timestamp, anatomical site code, decoded image dimensions, technical capture metrics, quality signals, quality score, perceptual hash, and analysis version.
 
-The filename and client MIME header are not trusted. Only JPEG, PNG, and WebP are accepted. Animated files, oversized files, and images above the decoded-pixel limit are rejected.
+Metric fields:
+
+| Field | Meaning |
+|---|---|
+| `brightness_mean` | Mean Rec. 709 luminance on the analysis thumbnail, 0–255 |
+| `contrast_stddev` | Standard deviation of luminance |
+| `edge_strength_mean` | Mean Sobel gradient magnitude |
+| `sharpness_laplacian` | Variance of the 4-neighbour Laplacian |
+| `edge_density` | Fraction of interior pixels with gradient magnitude at least 32 |
+| `colorfulness` | Hasler-Süsstrunk colourfulness statistic |
+| `luminance_entropy` | Shannon entropy of the 256-bin luminance histogram, in bits |
+| `shadow_clip_ratio` | Fraction of pixels with luminance below 8 |
+| `highlight_clip_ratio` | Fraction of pixels with luminance above 247 |
+| `quality_score` | Technical capture-quality score, 0–100 |
+| `perceptual_hash` | 16 hexadecimal characters from a 64-bit dHash |
+| `analysis_version` | Current pipeline identifier, `cv-1` |
+
+Quality signal values: `low_resolution`, `underexposed`, `overexposed`, `low_contrast`, `blurry`, `flat_texture`, `shadow_clipping`, `highlight_clipping`, and `uneven_illumination`. The gate is `basic_checks_passed` when no signal is present and `recapture_recommended` otherwise.
+
+The filename and client MIME header are not trusted. Binary signatures are checked before decoding. Only JPEG, PNG, and WebP are accepted. Animated or multi-frame files, format mismatches, oversized files, and images above the decoded-pixel limit are rejected.
 
 Original image bytes are not persisted.
 
@@ -63,7 +102,7 @@ GET /v1/observations/timeline?site_code=left_thumb&limit=50
 Authorization: Bearer YOUR_ACCESS_TOKEN
 ~~~
 
-The timeline is sorted oldest to newest. Brightness and contrast deltas compare technical image properties between captures. They are not medical progression scores.
+The timeline is sorted oldest to newest. `brightness_delta` and `contrast_delta` compare technical image properties between captures. `perceptual_distance` is the Hamming distance (0–64) between consecutive perceptual hashes. These are not medical progression scores.
 
 ## Read one observation
 

@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from scope_backend.compute import blood_engine, native_engine
 from scope_backend.infrastructure.database import get_db_session
 
 router = APIRouter(prefix="/health", tags=["health"])
@@ -12,7 +13,11 @@ router = APIRouter(prefix="/health", tags=["health"])
 
 @router.get("/live")
 async def liveness() -> dict[str, str]:
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "native_compute": native_engine(),
+        "exposure_kernel": blood_engine(),
+    }
 
 
 @router.get("/ready")

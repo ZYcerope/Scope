@@ -3,7 +3,9 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from scope_backend.api.schemas import CapabilitiesResponse
+from scope_backend.compute import blood_engine, native_engine
 from scope_backend.config import Settings, get_settings
+from scope_backend.domain.observation import ANALYSIS_VERSION
 from scope_backend.ml.registry import ModelRegistry
 
 router = APIRouter(tags=["capabilities"])
@@ -17,11 +19,17 @@ async def capabilities(
     return CapabilitiesResponse(
         image_integrity_checks=True,
         technical_quality_metrics=True,
+        computer_vision_pipeline=True,
+        perceptual_fingerprint=True,
         observation_history=True,
         site_specific_timeline=True,
         raw_image_retention=False,
         disease_diagnosis=False,
         treatment_recommendations=False,
+        native_compute=native_engine(),
+        exposure_kernel=blood_engine(),
+        rate_limiting=settings.rate_limit_enabled,
+        analysis_version=ANALYSIS_VERSION,
         model_inference=model_status.state,
         model_reason=model_status.reason,
         clinical_validation_required=True,

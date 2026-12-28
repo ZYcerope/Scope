@@ -4,14 +4,14 @@ build-backend = "hatchling.build"
 
 [project]
 name = "scope-ai-backend"
-version = "0.1.4-beta"
-description = "High-performance research backend for nail-image observation and technical image integrity"
+version = "0.1.5-alpha"
+description = "High-performance computer-vision research backend for nail-image observation and technical image integrity"
 readme = "README.md"
 requires-python = ">=3.15,<3.16"
 authors = [{ name = "ZYcerope" }]
-keywords = ["nail-health-research", "medical-imaging", "computer-vision", "fastapi", "rust"]
+keywords = ["nail-health-research", "medical-imaging", "computer-vision", "fastapi", "rust", "blood"]
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 3 - Alpha",
   "Framework :: FastAPI",
   "Intended Audience :: Healthcare Industry",
   "Operating System :: OS Independent",

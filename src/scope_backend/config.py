@@ -25,10 +25,16 @@ class Settings(BaseSettings):
     jwt_secret: SecretStr = SecretStr("")
     jwt_issuer: str = "scope"
     jwt_audience: str = "scope-api"
+    jwt_max_lifetime_seconds: int = 86_400
     image_fingerprint_key: SecretStr = SecretStr("")
     upload_max_bytes: int = 10_000_000
     upload_max_pixels: int = 20_000_000
     min_image_edge: int = 512
+    vision_analysis_max_edge: int = 1024
+    inspection_concurrency_limit: int = 4
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = 120
+    rate_limit_window_seconds: int = 60
     docs_enabled: bool = True
     model_manifest_path: str | None = None
 
@@ -40,6 +46,14 @@ class Settings(BaseSettings):
             raise ValueError("Image upload limits must be positive and non-trivial.")
         if self.min_image_edge < 1:
             raise ValueError("The minimum image edge must be positive.")
+        if self.vision_analysis_max_edge < 64 or self.vision_analysis_max_edge > 4096:
+            raise ValueError("The vision analysis edge bound must be between 64 and 4096.")
+        if self.inspection_concurrency_limit < 1 or self.inspection_concurrency_limit > 64:
+            raise ValueError("The inspection concurrency limit is out of range.")
+        if self.rate_limit_requests < 1 or self.rate_limit_window_seconds < 1:
+            raise ValueError("Rate-limit settings must be positive.")
+        if self.jwt_max_lifetime_seconds < 1:
+            raise ValueError("The maximum token lifetime must be positive.")
         if self.database_pool_size < 1 or self.database_max_overflow < 0:
             raise ValueError("Database pool sizing is invalid.")
         if self.database_pool_timeout_seconds < 1 or self.database_pool_recycle_seconds < 0:

@@ -19,6 +19,15 @@ class ObservationResponse(BaseModel):
     brightness_mean: float = Field(ge=0, le=255)
     contrast_stddev: float = Field(ge=0, le=128)
     edge_strength_mean: float = Field(ge=0, le=255)
+    sharpness_laplacian: float = Field(ge=0)
+    edge_density: float = Field(ge=0, le=1)
+    colorfulness: float = Field(ge=0)
+    luminance_entropy: float = Field(ge=0, le=8)
+    shadow_clip_ratio: float = Field(ge=0, le=1)
+    highlight_clip_ratio: float = Field(ge=0, le=1)
+    quality_score: float = Field(ge=0, le=100)
+    perceptual_hash: str = Field(max_length=16, pattern=r"^[0-9a-f]*$")
+    analysis_version: str = Field(min_length=1, max_length=16)
     quality_signals: list[str]
     quality_gate: Literal["basic_checks_passed", "recapture_recommended"]
 
@@ -26,16 +35,23 @@ class ObservationResponse(BaseModel):
 class TimelineResponse(ObservationResponse):
     brightness_delta: float | None = None
     contrast_delta: float | None = None
+    perceptual_distance: int | None = Field(default=None, ge=0, le=64)
 
 
 class CapabilitiesResponse(BaseModel):
     image_integrity_checks: bool
     technical_quality_metrics: bool
+    computer_vision_pipeline: bool
+    perceptual_fingerprint: bool
     observation_history: bool
     site_specific_timeline: bool
     raw_image_retention: bool
     disease_diagnosis: bool
     treatment_recommendations: bool
+    native_compute: str
+    exposure_kernel: str
+    rate_limiting: bool
+    analysis_version: str
     model_inference: str
     model_reason: str
     clinical_validation_required: bool

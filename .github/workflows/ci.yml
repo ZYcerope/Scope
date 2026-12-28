@@ -71,6 +71,39 @@ jobs:
       - name: Test Python and Rust integration
         run: .venv/bin/pytest tests/test_compute.py
 
+  blood:
+    runs-on: ubuntu-latest
+    env:
+      SCOPE_ENVIRONMENT: test
+      SCOPE_DATABASE_URL: sqlite+aiosqlite:///./scope-ci.db
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.15"
+          cache: pip
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: Install Blood toolchain
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.sh -o /tmp/blood-install.sh
+          sh /tmp/blood-install.sh --root "$HOME/.blood" --version 0.0.25
+      - name: Check and test Blood kernel
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          cd blood
+          blood check
+          blood test --engine vm
+      - name: Build Blood specialist library
+        run: |
+          export PATH="$HOME/.blood/bin:$PATH"
+          cd blood
+          blood build scope_blood.exposure.exposure_report --emit cdylib --emit-header exposure.h -o libscope_blood.so
+      - name: Test Blood integration
+        run: SCOPE_BLOOD_LIBRARY="$PWD/blood/libscope_blood.so" pytest tests/test_blood_bridge.py tests/test_image_inspection.py
+
   container:
     runs-on: ubuntu-latest
     steps:

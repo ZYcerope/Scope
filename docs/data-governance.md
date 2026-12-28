@@ -2,9 +2,9 @@
 
 ## Current release
 
-Scope 0.1.3-beta does not ship a nail-image dataset, does not retain original uploaded images, and does not train a model on user submissions.
+Scope 0.1.5-alpha does not ship a nail-image dataset, does not retain original uploaded images, and does not train a model on user submissions.
 
-The API stores a keyed image fingerprint and a small set of technical metadata. The fingerprint key must remain separate from the database.
+The API stores a keyed image fingerprint, a subject-scoped 64-bit perceptual hash, and technical metadata. The fingerprint key must remain separate from the database. Perceptual hashes are approximate image descriptors; treat them as technical metadata, keep them scoped to the owning subject, and do not present them as clinical features or reversible identifiers.
 
 ## Before adding a dataset
 

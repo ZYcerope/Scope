@@ -1,5 +1,7 @@
 from enum import StrEnum
 
+ANALYSIS_VERSION = "cv-1"
+
 
 class NailSite(StrEnum):
     UNSPECIFIED = "unspecified"
@@ -23,3 +25,20 @@ class NailSite(StrEnum):
     RIGHT_THIRD_TOE = "right_third_toe"
     RIGHT_FOURTH_TOE = "right_fourth_toe"
     RIGHT_LITTLE_TOE = "right_little_toe"
+
+
+class QualitySignal(StrEnum):
+    LOW_RESOLUTION = "low_resolution"
+    UNDEREXPOSED = "underexposed"
+    OVEREXPOSED = "overexposed"
+    LOW_CONTRAST = "low_contrast"
+    BLURRY = "blurry"
+    FLAT_TEXTURE = "flat_texture"
+    SHADOW_CLIPPING = "shadow_clipping"
+    HIGHLIGHT_CLIPPING = "highlight_clipping"
+    UNEVEN_ILLUMINATION = "uneven_illumination"
+
+
+class QualityGate(StrEnum):
+    BASIC_CHECKS_PASSED = "basic_checks_passed"
+    RECAPTURE_RECOMMENDED = "recapture_recommended"

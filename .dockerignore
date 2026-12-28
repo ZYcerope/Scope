@@ -14,3 +14,6 @@ tests
 docs
 models/artifacts
 target
+.blood
+blood/.blood
+blood/libscope_blood.*

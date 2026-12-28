@@ -1,0 +1,5 @@
+Package {
+    name: "scope_blood"
+    version: "0.1.5"
+    ffi: Ffi { symbols: ["scope_blood_exposure_report"] }
+}
