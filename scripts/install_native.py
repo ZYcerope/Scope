@@ -19,7 +19,11 @@ if not source.is_file():
 
 extension_suffix = sysconfig.get_config_var("EXT_SUFFIX")
 site_packages = sysconfig.get_paths().get("platlib")
-if not isinstance(extension_suffix, str) or not extension_suffix or not isinstance(site_packages, str):
+if (
+    not isinstance(extension_suffix, str)
+    or not extension_suffix
+    or not isinstance(site_packages, str)
+):
     raise SystemExit("Python extension installation paths could not be resolved.")
 
 destination = Path(site_packages) / f"scope_compute{extension_suffix}"
